@@ -15,8 +15,9 @@
     {
       "binding": "DB",
       "database_name": "phd-corner",
-      // Replaced with the real id in phase 5 (deploy). Any value works locally.
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      // The Cloudflare D1 database (created with the EU jurisdiction). Local development
+      // uses a separate local copy under .wrangler/, never this database.
+      "database_id": "d17f4f0f-5cec-4416-bcfe-c2c9a8f8d4e5",
       "migrations_dir": "migrations"
     }
   ]
