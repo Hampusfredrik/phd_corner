@@ -1,0 +1,41 @@
+{
+  "name": "phd-corner",
+  "version": "1.0.0",
+  "description": "A private paper-sharing site for a PhD group",
+  "scripts": {
+    "dev": "wrangler dev",
+    "setup:local": "node scripts/setup-local.ts && wrangler d1 migrations apply phd-corner --local && wrangler d1 execute phd-corner --local --file seed/dev.sql",
+    "db:migrate:local": "wrangler d1 migrations apply phd-corner --local",
+    "db:seed:local": "wrangler d1 execute phd-corner --local --file seed/dev.sql",
+    "hash-password": "node scripts/hash-password.ts",
+    "new-secret": "node scripts/new-secret.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Hampusfredrik/phd_corner.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/Hampusfredrik/phd_corner/issues"
+  },
+  "homepage": "https://github.com/Hampusfredrik/phd_corner#readme",
+  "dependencies": {
+    "hono": "^5.0.3"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.11.3",
+    "@cloudflare/workers-types": "^5.20261211.1",
+    "typescript": "^7.0.2",
+    "vitest": "~4.1.0",
+    "wrangler": "^4.173.1"
+  },
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  }
+}

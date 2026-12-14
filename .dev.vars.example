@@ -1,0 +1,7 @@
+# Copy to .dev.vars, or run `npm run setup:local` to create it with fresh values.
+GROUP_PASSWORD_HASH="pbkdf2_sha256$100000$...$..."
+ADMIN_PASSWORD_HASH="pbkdf2_sha256$100000$...$..."
+SESSION_SECRET="at-least-32-random-characters"
+INVITE_TOKEN="at-least-32-random-characters"
+FEED_TOKEN="at-least-32-random-characters"
+CONTACT_EMAIL="you@example.org"
