@@ -15,6 +15,7 @@ export interface Reference {
   year: number | null;
   abstract: string | null;
   oaUrl: string | null;
+  oaIsPdf: boolean;
 }
 
 export type Source = 'crossref' | 'pubmed' | 'unpaywall';
@@ -28,7 +29,7 @@ export interface LookupResult {
 }
 
 export function emptyReference(): Reference {
-  return { doi: null, pmid: null, pmcid: null, title: null, authors: [], journal: null, year: null, abstract: null, oaUrl: null };
+  return { doi: null, pmid: null, pmcid: null, title: null, authors: [], journal: null, year: null, abstract: null, oaUrl: null, oaIsPdf: false };
 }
 
 /** "Lee MH" style: family name and the initials of the given names. */

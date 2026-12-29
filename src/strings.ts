@@ -86,6 +86,7 @@ export const t = {
     pubmed: 'PubMed',
     publisher: 'Publisher',
     freeFullText: 'Free full text',
+    freeFullTextDownload: 'Free full text (download)',
     lookupAgain: 'Look up details again',
     lookedUp: (n: number) => (n === 0 ? 'No new details were found.' : 'New details were added.'),
   },

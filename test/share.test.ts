@@ -59,10 +59,18 @@ describe('share step 1: paste and preview', () => {
     expect(html).toContain(`https://pubmed.ncbi.nlm.nih.gov/${PMID}/`);
     expect(html).toContain(`https://doi.org/${DOI}`);
     expect(html).toContain('https://www.mdpi.com/1424-8220/24/11/3673/pdf');
+    expect(html).toContain('Free full text (download)');
     expect(html).toContain('>Sara</option>');
     expect(html).toContain('Psychometrics');
     expect(html).toContain(`name="doi" value="${DOI}"`);
     expect(html).not.toContain('name="title"'); // a fetched title is not editable
+  });
+
+  it('an open copy that is a web page, not a PDF, is labelled without "(download)"', async () => {
+    mockApis({ unpaywall: { doi: DOI, best_oa_location: { url: 'https://europepmc.org/article/MED/38894463', url_for_pdf: null } } });
+    const html = await (await post('/share', [['input', DOI]])).text();
+    expect(html).toContain('>Free full text</a>');
+    expect(html).not.toContain('(download)');
   });
 
   it('a PMID that PubMed does not know is refused', async () => {
@@ -120,7 +128,7 @@ describe('share step 2: save', () => {
     expect(res.headers.get('Location')).toMatch(/^\/\?saved=\d+&me=\d+#paper-\d+$/);
 
     const paper = await env.DB.prepare('SELECT * FROM papers').first<Record<string, unknown>>();
-    expect(paper).toMatchObject({ doi: DOI, pmid: PMID, title: TITLE, journal: 'Sensors', year: 2024, note: 'Nice open dataset.' });
+    expect(paper).toMatchObject({ doi: DOI, pmid: PMID, title: TITLE, journal: 'Sensors', year: 2024, note: 'Nice open dataset.', oa_is_pdf: 1 });
     expect(JSON.parse(paper!.authors_json as string)[0]).toEqual({ given: 'Nils', family: 'Ellrich' });
     expect(paper!.oa_url).toBe('https://www.mdpi.com/1424-8220/24/11/3673/pdf');
     const person = await env.DB.prepare('SELECT name, name_key FROM people').first();
@@ -136,6 +144,7 @@ describe('share step 2: save', () => {
     expect(home).toContain(TITLE.replace("'", '&#39;'));
     expect(home).toContain('Shared by Nora on');
     expect(home).toContain('Ellrich N, Example K, Sample AL et al.');
+    expect(home).toContain('Free full text (download)');
   });
 
   it('a typed tag that matches an existing one apart from punctuation is reused', async () => {
@@ -198,7 +207,7 @@ describe('share step 2: save', () => {
     expect(again.status).toBe(303);
     expect(await env.DB.prepare('SELECT title, pmid, journal, year FROM papers').first()).toEqual({ title: 'My typed title', pmid: PMID, journal: 'Sensors', year: 2024 });
     const edits = await env.DB.prepare('SELECT field FROM edits ORDER BY id').all<{ field: string }>();
-    expect(edits.results.map((e) => e.field)).toEqual(['lookup:pmid', 'lookup:authors_json', 'lookup:journal', 'lookup:year', 'lookup:abstract', 'lookup:oa_url']);
+    expect(edits.results.map((e) => e.field)).toEqual(['lookup:pmid', 'lookup:authors_json', 'lookup:journal', 'lookup:year', 'lookup:abstract', 'lookup:oa_url', 'lookup:oa_is_pdf']);
   });
 
   it('saving needs the identifiers from the preview', async () => {

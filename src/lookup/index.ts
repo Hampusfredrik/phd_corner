@@ -1,7 +1,7 @@
 import { cached, writeCache } from './cache.ts';
 import { fetchCrossref, type CrossrefWork } from './crossref.ts';
 import { fetchSummary, findByDoi, type PubmedSummary } from './pubmed.ts';
-import { fetchUnpaywall } from './unpaywall.ts';
+import { fetchUnpaywall, type OpenAccess } from './unpaywall.ts';
 import { emptyReference, type LookupResult, type Reference, type Source } from './types.ts';
 
 export type Identifier = { doi: string } | { pmid: string };
@@ -19,11 +19,12 @@ export async function lookupReference(db: D1Database, contact: string, id: Ident
   let pubmed: PubmedSummary | null = null;
   let doi: string | null = 'doi' in id ? id.doi : null;
   let crossref: CrossrefWork | null = null;
-  let oa: { url: string | null } | null = null;
+  let oa: OpenAccess | null = null;
 
   const byDoi = (d: string) => ({
     crossref: cached<CrossrefWork>(db, `crossref:${d}`, net(() => fetchCrossref(d, contact))),
-    unpaywall: cached<{ url: string | null }>(db, `unpaywall:${d}`, net(() => fetchUnpaywall(d, contact))),
+    // 'unpaywall2': older rows (key 'unpaywall') did not record whether the link is a PDF.
+    unpaywall: cached<OpenAccess>(db, `unpaywall2:${d}`, net(() => fetchUnpaywall(d, contact))),
   });
 
   if ('pmid' in id) {
@@ -66,6 +67,7 @@ export async function lookupReference(db: D1Database, contact: string, id: Ident
   ref.year = crossref?.year ?? pubmed?.year ?? null;
   ref.abstract = crossref?.abstract ?? null;
   ref.oaUrl = oa?.url ?? null;
+  ref.oaIsPdf = Boolean(oa?.url && oa.isPdf);
   // A PMID nobody could confirm is still kept, so the paper can be saved and looked up again later.
   const notFound = failed.length === 0 && !crossref && !pubmed;
   return { ref, failed, notFound };

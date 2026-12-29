@@ -60,10 +60,10 @@ describe('parsers', () => {
   });
 
   it('Unpaywall: PDF link first, then the open page, else none', () => {
-    expect(parseUnpaywall(unpaywall)).toBe('https://www.mdpi.com/1424-8220/24/11/3673/pdf');
-    expect(parseUnpaywall({ best_oa_location: { url: 'https://europepmc.org/x', url_for_pdf: null } })).toBe('https://europepmc.org/x');
-    expect(parseUnpaywall({ best_oa_location: null })).toBeNull();
-    expect(parseUnpaywall({ best_oa_location: { url: 'javascript:alert(1)' } })).toBeNull();
+    expect(parseUnpaywall(unpaywall)).toEqual({ url: 'https://www.mdpi.com/1424-8220/24/11/3673/pdf', isPdf: true });
+    expect(parseUnpaywall({ best_oa_location: { url: 'https://europepmc.org/x', url_for_pdf: null } })).toEqual({ url: 'https://europepmc.org/x', isPdf: false });
+    expect(parseUnpaywall({ best_oa_location: null })).toEqual({ url: null, isPdf: false });
+    expect(parseUnpaywall({ best_oa_location: { url: 'javascript:alert(1)' } })).toEqual({ url: null, isPdf: false });
   });
 });
 
@@ -73,7 +73,7 @@ describe('lookupReference', () => {
     const r = await lookupReference(env.DB, CONTACT, { doi: DOI });
     expect(r.failed).toEqual([]);
     expect(r.notFound).toBe(false);
-    expect(r.ref).toMatchObject({ doi: DOI, pmid: PMID, pmcid: 'PMC11175242', title: TITLE, journal: 'Sensors', year: 2024, oaUrl: unpaywall.best_oa_location.url_for_pdf });
+    expect(r.ref).toMatchObject({ doi: DOI, pmid: PMID, pmcid: 'PMC11175242', title: TITLE, journal: 'Sensors', year: 2024, oaUrl: unpaywall.best_oa_location.url_for_pdf, oaIsPdf: true });
     // Every request carries the contact address; PubMed requests also carry tool=.
     expect(m.calls).toHaveLength(4);
     for (const url of m.calls) expect(url).toMatch(/(mailto|email)=test%40example\.org/);

@@ -27,6 +27,7 @@ export interface PaperRow {
   year: number | null;
   abstract: string | null;
   oa_url: string | null;
+  oa_is_pdf: number;
   note: string | null;
   added_by: number | null;
   added_at: number;
@@ -51,7 +52,7 @@ export async function listTags(db: D1Database): Promise<Tag[]> {
   return results;
 }
 
-const PAPER_SELECT = `SELECT p.id, p.doi, p.pmid, p.title, p.authors_json, p.journal, p.year, p.abstract, p.oa_url, p.note,
+const PAPER_SELECT = `SELECT p.id, p.doi, p.pmid, p.title, p.authors_json, p.journal, p.year, p.abstract, p.oa_url, p.oa_is_pdf, p.note,
   p.added_by, p.added_at, p.updated_at, pe.name AS added_by_name
   FROM papers p LEFT JOIN people pe ON pe.id = p.added_by`;
 

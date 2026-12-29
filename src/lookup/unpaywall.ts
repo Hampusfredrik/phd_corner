@@ -19,17 +19,24 @@ function httpUrl(v: unknown): string | null {
   }
 }
 
-/** The open-access link: the PDF if Unpaywall knows one, else the best open copy's page. */
-export function parseUnpaywall(json: unknown): string | null {
-  const best = (json as { best_oa_location?: Record<string, unknown> | null } | null)?.best_oa_location;
-  if (!best) return null;
-  return httpUrl(best.url_for_pdf) ?? httpUrl(best.url);
+export interface OpenAccess {
+  url: string | null;
+  /** True when the link is Unpaywall's url_for_pdf. */
+  isPdf: boolean;
 }
 
-/** Returns { url } (url may be null: no open copy), null: unknown DOI, undefined: failed. */
-export async function fetchUnpaywall(doi: string, contact: string): Promise<{ url: string | null } | null | undefined> {
+/** The open-access link: the PDF if Unpaywall knows one, else the best open copy's page. */
+export function parseUnpaywall(json: unknown): OpenAccess {
+  const best = (json as { best_oa_location?: Record<string, unknown> | null } | null)?.best_oa_location;
+  const pdf = best ? httpUrl(best.url_for_pdf) : null;
+  if (pdf) return { url: pdf, isPdf: true };
+  return { url: best ? httpUrl(best.url) : null, isPdf: false };
+}
+
+/** null: unknown DOI. undefined: failed. */
+export async function fetchUnpaywall(doi: string, contact: string): Promise<OpenAccess | null | undefined> {
   const r = await getJson(unpaywallUrl(doi, contact), userAgent(contact));
   if (r.kind === 'notfound') return null;
   if (r.kind === 'error') return undefined;
-  return { url: parseUnpaywall(r.json) };
+  return parseUnpaywall(r.json);
 }

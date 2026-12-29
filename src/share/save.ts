@@ -59,10 +59,10 @@ export async function savePaper(db: D1Database, plan: Plan, ref: Reference, now 
     ...(await tagStatements(db, plan)),
     db
       .prepare(
-        `INSERT INTO papers (doi, pmid, title, authors_json, journal, year, abstract, oa_url, note, added_by, added_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ${person.idSql}, ?, ?)`,
+        `INSERT INTO papers (doi, pmid, title, authors_json, journal, year, abstract, oa_url, oa_is_pdf, note, added_by, added_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${person.idSql}, ?, ?)`,
       )
-      .bind(ref.doi, ref.pmid, title, JSON.stringify(ref.authors), ref.journal, ref.year, ref.abstract, ref.oaUrl, plan.note, ...person.idArgs, now, now),
+      .bind(ref.doi, ref.pmid, title, JSON.stringify(ref.authors), ref.journal, ref.year, ref.abstract, ref.oaUrl, ref.oaIsPdf ? 1 : 0, plan.note, ...person.idArgs, now, now),
     ...linkTags(db, plan, paperSql, paperArgs),
   ];
   try {
@@ -120,6 +120,7 @@ export async function fillMissing(db: D1Database, paperId: number, current: { ti
   if (!current.abstract && ref.abstract) updates.push(['abstract', ref.abstract, null]);
   if (!current.oa_url && ref.oaUrl) updates.push(['oa_url', ref.oaUrl, null]);
   if (updates.length === 0) return [];
+  if (!current.oa_url && ref.oaUrl && ref.oaIsPdf) updates.push(['oa_is_pdf', 1, null]);
   const stmts = updates.flatMap(([field, value]) => [
     db.prepare(`UPDATE papers SET ${field} = ?, updated_at = ? WHERE id = ?`).bind(value, now, paperId),
     db.prepare('INSERT INTO edits (paper_id, person_id, field, old_value, new_value, created_at) VALUES (?, NULL, ?, NULL, ?, ?)').bind(paperId, `lookup:${field}`, String(value), now),

@@ -121,12 +121,12 @@ export function TagList(props: { tags: Tag[] }) {
   );
 }
 
-function Links(props: { doi: string | null; pmid: string | null; oaUrl: string | null }) {
+function Links(props: { doi: string | null; pmid: string | null; oaUrl: string | null; oaIsPdf: boolean }) {
   return (
     <div class="links">
       {props.pmid ? <a href={`https://pubmed.ncbi.nlm.nih.gov/${props.pmid}/`} rel="noopener noreferrer" target="_blank">{t.paper.pubmed}</a> : null}
       {props.doi ? <a href={`https://doi.org/${props.doi}`} rel="noopener noreferrer" target="_blank">{t.paper.publisher}</a> : null}
-      {props.oaUrl ? <a href={props.oaUrl} rel="noopener noreferrer" target="_blank">{t.paper.freeFullText}</a> : null}
+      {props.oaUrl ? <a href={props.oaUrl} rel="noopener noreferrer" target="_blank">{props.oaIsPdf ? t.paper.freeFullTextDownload : t.paper.freeFullText}</a> : null}
     </div>
   );
 }
@@ -166,7 +166,7 @@ export function HomePage(props: { papers: Paper[]; flash?: string; input?: strin
             <RefSummary title={p.title} authors={p.authors} journal={p.journal} year={p.year} />
             {p.note ? <p class="note">{`\u201C${p.note}\u201D`}</p> : null}
             <p class="hint">{p.added_by_name ? t.paper.sharedBy(p.added_by_name, formatDate(p.added_at)) : t.paper.sharedOn(formatDate(p.added_at))}</p>
-            <Links doi={p.doi} pmid={p.pmid} oaUrl={p.oa_url} />
+            <Links doi={p.doi} pmid={p.pmid} oaUrl={p.oa_url} oaIsPdf={p.oa_is_pdf === 1} />
             {p.authors.length === 0 || !p.journal || !p.year ? (
               <form method="post" action={`/papers/${p.id}/lookup`}><button class="linkbtn" type="submit">{t.paper.lookupAgain}</button></form>
             ) : null}
@@ -298,7 +298,7 @@ export function PreviewPage(props: {
       ) : null}
       <article class="card" aria-label={ref.title ?? t.share.noTitle}>
         <RefSummary title={ref.title} authors={ref.authors} journal={ref.journal} year={ref.year} />
-        <Links doi={ref.doi} pmid={ref.pmid} oaUrl={ref.oaUrl} />
+        <Links doi={ref.doi} pmid={ref.pmid} oaUrl={ref.oaUrl} oaIsPdf={ref.oaIsPdf} />
       </article>
       <form method="post" action="/share/save" class="card" id="share-form" novalidate>
         <input type="hidden" name="doi" value={ref.doi ?? ''} />
@@ -342,7 +342,7 @@ export function DuplicatePage(props: {
       <article class="card">
         <TagList tags={p.tags} />
         <RefSummary title={p.title} authors={p.authors} journal={p.journal} year={p.year} />
-        <Links doi={p.doi} pmid={p.pmid} oaUrl={p.oa_url} />
+        <Links doi={p.doi} pmid={p.pmid} oaUrl={p.oa_url} oaIsPdf={p.oa_is_pdf === 1} />
       </article>
       <form method="post" action={`/papers/${p.id}/add`} class="card" id="share-form" novalidate>
         <Pickers form={props.form} people={props.people} tags={props.tags} errors={errors} suggestions={props.suggestions ?? []}
