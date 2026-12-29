@@ -111,3 +111,31 @@ export async function feedPapers(db: D1Database): Promise<FeedPaper[]> {
   for (const r of reads.results) byPaper.set(r.paper_id, [...(byPaper.get(r.paper_id) ?? []), r.person_id]);
   return papers.map((p) => ({ ...p, readers: byPaper.get(p.id) ?? [] }));
 }
+
+/** Every paper with its tags, newest first (for exports and RSS). */
+export async function allPapers(db: D1Database, limit?: number): Promise<Paper[]> {
+  const sql = `${PAPER_SELECT} ORDER BY p.added_at DESC, p.id DESC${limit ? ' LIMIT ?' : ''}`;
+  const stmt = limit ? db.prepare(sql).bind(limit) : db.prepare(sql);
+  return withTags(db, (await stmt.all<PaperRow>()).results);
+}
+
+export interface Edit {
+  id: number;
+  field: string;
+  old_value: string | null;
+  new_value: string | null;
+  created_at: number;
+  person_name: string | null;
+}
+
+/** A paper's change history, newest first. */
+export async function paperHistory(db: D1Database, paperId: number): Promise<Edit[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT e.id, e.field, e.old_value, e.new_value, e.created_at, pe.name AS person_name
+       FROM edits e LEFT JOIN people pe ON pe.id = e.person_id WHERE e.paper_id = ? ORDER BY e.created_at DESC, e.id DESC`,
+    )
+    .bind(paperId)
+    .all<Edit>();
+  return results;
+}

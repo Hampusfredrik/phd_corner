@@ -7,8 +7,8 @@ only, never PDFs. Access is with one shared group password (or an invite link). 
 It runs on **Cloudflare Workers** (pages and server code) with a **Cloudflare D1** database (SQLite),
 on Cloudflare's free plan.
 
-> Status: phase 3 of 5 (skeleton, sharing and the A5 feed). Search, "Picked for you", export, RSS
-> and the admin page follow in phase 4, deploy instructions in phase 5.
+> Status: phase 4 of 5 (skeleton, sharing, the A5 feed and the extras). Deploy instructions
+> follow in phase 5.
 
 ## Run it locally
 
@@ -77,7 +77,7 @@ again after deploying (phase 5). What protects the site most:
 - the hash is stored only as a Cloudflare secret, never in the code;
 - at most 10 failed logins per IP address per 15 minutes.
 
-## How it works (so far)
+## How it works
 
 - `src/app.tsx`: routes and the middleware that checks the session on every request except
   `/login`, `/join/<token>` and `/robots.txt`. Static files also go through this check.
@@ -104,6 +104,27 @@ again after deploying (phase 5). What protects the site most:
   both themes (`BLOB_OPACITY`, checked in `test/contrast.test.ts`).
 - Local sample papers (`seed/dev.sql`) are the placeholders from the A5 design file. They are never
   added to the real database.
+
+## Extras
+
+- **Search** (`src/lib/search.ts`, and the same rules in `public/feed.js`): titles, authors, journal and
+  note. Case, accents and punctuation are ignored, and every word must occur. Works together with the
+  tag filter; both are kept in the address (`?tag=…&q=…`).
+- **Picked for you**: this browser counts which tags it opens (a tag filter click, or a paper's title or
+  outbound link, in `localStorage` key `pc_opens`). From 3 opens on, up to 3 papers with the most opened
+  tags are shown, leaving out papers you shared or marked as read.
+- **Export**: RIS and BibTeX for one paper (`/papers/<id>/export.ris|bib`), for the current filter and
+  search, or for everything (`/export.ris|bib?tag=…&q=…`). The formats follow Zotero's own export
+  translators (github.com/zotero/translators, RIS.js and BibTeX.js).
+- **RSS** (RSS 2.0): `/rss/<FEED_TOKEN>` for everything, `?tag=<id>` per tag, newest 50 papers. RSS readers
+  cannot log in, so the secret token in the address is the key; wrong tokens count towards the same
+  per-IP limit as logins. To change the address, replace the FEED_TOKEN secret.
+- **Paper page** (`/papers/<id>`): details, abstract, export, and editing of tags and note by anyone in
+  the group. Every change is written to the `edits` table and shown as the paper's history.
+- **Admin** (`/admin`, admin password): rename, merge and recolour tags (colours only from the tested
+  palette); rename and merge people; edit or delete papers (edits are logged as "Admin"); make a new
+  invite link. A new invite link is stored in the `settings` table and replaces the INVITE_TOKEN
+  secret; it logs everyone out. Passwords stay in Cloudflare secrets; the page explains how to change them.
 
 ## Sharing a paper
 

@@ -4,12 +4,14 @@
  * Cookie value:  v1.<kind>.<expires, unix seconds>.<version>.<signature>
  *
  * <version> is a short fingerprint of the secrets that grant access. For the group session it is
- * derived from GROUP_PASSWORD_HASH and INVITE_TOKEN, for the admin session from ADMIN_PASSWORD_HASH.
+ * derived from GROUP_PASSWORD_HASH and the invite token in use (see invite.ts), for the admin session
+ * from ADMIN_PASSWORD_HASH.
  * Changing the password or rotating the invite token therefore changes the version, and every
  * existing cookie stops working. Changing SESSION_SECRET also invalidates every cookie.
  */
 import type { Env } from '../env.ts';
 import { fromBase64Url, toBase64Url, utf8 } from '../lib/bytes.ts';
+import { activeInviteToken } from './invite.ts';
 
 export type SessionKind = 'group' | 'admin';
 
@@ -27,7 +29,7 @@ async function hmacKey(secret: string): Promise<CryptoKey> {
 
 export async function sessionVersion(env: Env, kind: SessionKind): Promise<string> {
   const material = kind === 'group'
-    ? `group|${env.GROUP_PASSWORD_HASH ?? ''}|${env.INVITE_TOKEN ?? ''}`
+    ? `group|${env.GROUP_PASSWORD_HASH ?? ''}|${await activeInviteToken(env)}`
     : `admin|${env.ADMIN_PASSWORD_HASH ?? ''}`;
   const digest = await crypto.subtle.digest('SHA-256', utf8(material));
   return toBase64Url(new Uint8Array(digest)).slice(0, 16);

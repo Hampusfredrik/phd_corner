@@ -134,3 +134,28 @@ export async function fillMissing(db: D1Database, paperId: number, current: { ti
   }
   return updates.map(([f]) => f);
 }
+
+/**
+ * Sets a paper's tags and note to what the edit form chose: adds and removes tags, changes the
+ * note, and writes one `edits` row per change. Returns the number of changes.
+ */
+export async function editPaper(db: D1Database, paperId: number, plan: Plan, oldNote: string | null, oldTags: { id: number; name: string }[], now = Date.now()): Promise<number> {
+  const added = await addToPaper(db, paperId, plan, oldNote, oldTags.map((t) => t.id), now);
+  const keep = new Set(plan.tagIds);
+  const removed = oldTags.filter((t) => !keep.has(t.id));
+  if (removed.length === 0) return added;
+  const count = (await db.prepare('SELECT count(*) AS n FROM people').first<{ n: number }>())?.n ?? 0;
+  // The person row exists by now if addToPaper created it; otherwise this inserts it.
+  const person = personStatements(db, plan, count);
+  await db.batch([
+    ...person.stmts,
+    ...removed.flatMap((t) => [
+      db.prepare('DELETE FROM paper_tags WHERE paper_id = ? AND tag_id = ?').bind(paperId, t.id),
+      db
+        .prepare(`INSERT INTO edits (paper_id, person_id, field, old_value, new_value, created_at) VALUES (?, ${person.idSql}, 'tag_removed', ?, NULL, ?)`)
+        .bind(paperId, ...person.idArgs, t.name, now),
+    ]),
+    db.prepare('UPDATE papers SET updated_at = ? WHERE id = ?').bind(now, paperId),
+  ]);
+  return added + removed.length;
+}

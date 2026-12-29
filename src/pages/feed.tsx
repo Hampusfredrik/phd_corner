@@ -3,6 +3,7 @@ import { Layout } from './layout.tsx';
 import { t } from '../strings.ts';
 import { TAG_KINDS, type FeedPaper, type Person, type Tag } from '../db/queries.ts';
 import { authorLine } from '../lookup/types.ts';
+import { searchText } from '../lib/search.ts';
 
 /** ISO 8601 week number (weeks start on Monday; week 1 holds the year's first Thursday). */
 export function isoWeek(ms: number): number {
@@ -115,6 +116,21 @@ a:hover{opacity:.85}
 .actions form{display:flex;align-items:center}
 .again{background:none;border:0;padding:0;min-height:44px;font-size:13px;font-weight:600;text-decoration:underline;color:var(--muted)}
 .empty{color:var(--muted);margin:0}
+.search{display:flex;flex-direction:column;gap:6px}
+.search label{font-size:13px;font-weight:600}
+.search input{font:inherit;font-size:15px;color:var(--ink);background:var(--card);border:1.5px solid var(--line);border-radius:999px;padding:0 18px;min-height:46px;width:100%}
+.tools{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;font-size:14px;color:var(--muted)}
+.tools a{display:inline-flex;align-items:center;min-height:44px;font-weight:600;color:var(--ink)}
+.card h3 a{text-decoration:none}
+.card h3 a:hover{text-decoration:underline}
+.picks{display:flex;flex-direction:column;gap:14px}
+.picks h2{margin:0;font-family:'Bricolage Grotesque',sans-serif;font-variation-settings:'wght' 720;font-size:24px;letter-spacing:-0.02em}
+.pick-row{display:flex;flex-wrap:wrap;gap:14px}
+.pick{flex:1 1 240px;min-width:0;position:relative;overflow:hidden;border-radius:22px 22px 22px 6px;background:var(--card);padding:18px 20px;display:flex;flex-direction:column;gap:6px;text-decoration:none;color:var(--ink)}
+.pick:hover{opacity:1;box-shadow:0 10px 24px -18px rgba(20,48,74,.6)}
+.pick .pblob{position:absolute;right:-26px;top:-30px;width:96px;height:88px;border-radius:42% 58% 63% 37%/41% 44% 56% 59%;background:var(--c,var(--accent));opacity:.28}
+.pick strong{position:relative;font-family:'Bricolage Grotesque',sans-serif;font-variation-settings:'wght' 620;font-size:17px;line-height:1.3;padding-right:36px}
+.pick span{position:relative;font-size:13px;color:var(--muted)}
 footer{display:flex;gap:16px;align-items:center;flex-wrap:wrap;font-size:14px;color:var(--muted);padding-top:8px}
 footer a{display:inline-flex;align-items:center;min-height:44px;font-weight:600}
 @media (max-width:640px){
@@ -140,6 +156,8 @@ export interface FeedProps {
   input?: string;
   error?: string;
   me?: number;
+  /** The secret part of the RSS address, or null when FEED_TOKEN is not set. */
+  feedToken?: string | null;
 }
 
 export function FeedPage(props: FeedProps) {
@@ -209,6 +227,10 @@ export function FeedPage(props: FeedProps) {
 
       <div class="content">
         {props.flash ? <p class="flash" role="status">{props.flash}</p> : null}
+        <section class="picks" id="picks" aria-labelledby="picks-h" hidden>
+          <h2 id="picks-h">{t.feed.picksHeading}</h2>
+          <div class="pick-row" id="pick-row"></div>
+        </section>
         <div class="layout">
           <nav class="filters" aria-label={t.feed.filterNav}>
             <button type="button" class="filter press" data-tag="all" aria-pressed="true">{t.feed.allPapers}<span class="n">{papers.length}</span></button>
@@ -229,10 +251,28 @@ export function FeedPage(props: FeedProps) {
           </nav>
 
           <main class="feed" id="main">
+            <form class="search" role="search" action="/" method="get" id="search-form">
+              <label for="search">{t.feed.searchLabel}</label>
+              <input id="search" type="search" name="q" placeholder={t.feed.searchPlaceholder} autocomplete="off" />
+            </form>
             <div class="feedhead">
               <h2 id="feed-heading">{t.feed.allPapers}</h2>
               <span id="feed-count">{pCount(papers.length)}</span>
             </div>
+            {papers.length ? (
+              <div class="tools">
+                <span>{t.feed.exportLabel}</span>
+                <a id="export-ris" href="/export.ris" download="">RIS</a>
+                <a id="export-bib" href="/export.bib" download="">BibTeX</a>
+                {props.feedToken ? (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <a id="rss" href={`/rss/${props.feedToken}`} data-base={`/rss/${props.feedToken}`} aria-describedby="rss-hint">{t.feed.rssLabel}</a>
+                    <span id="rss-hint">{t.feed.rssHint}</span>
+                  </>
+                ) : null}
+              </div>
+            ) : null}
             <p class="live" id="live" role="status" aria-live="polite"></p>
             {papers.length === 0 ? <p class="empty">{t.feed.empty}</p> : null}
             <p class="empty" id="empty-filter" hidden>{t.feed.emptyFilter}</p>
@@ -260,7 +300,7 @@ function Card(props: { paper: FeedPaper }) {
   const metaParts = [authors, p.journal, p.year ? String(p.year) : ''].filter(Boolean);
   const missing = p.authors.length === 0 || !p.journal || !p.year;
   return (
-    <article class="card" id={`paper-${p.id}`} data-id={String(p.id)} data-tags={p.tags.map((x) => x.id).join(',')} data-added={String(p.added_at)} data-readers={p.readers.join(',')} aria-labelledby={`pt-${p.id}`}>
+    <article class="card" id={`paper-${p.id}`} data-id={String(p.id)} data-tags={p.tags.map((x) => x.id).join(',')} data-added={String(p.added_at)} data-readers={p.readers.join(',')} data-by={p.added_by ? String(p.added_by) : ''} data-search={searchText(p)} aria-labelledby={`pt-${p.id}`}>
       <div class="row1">
         {topics.map((tag) => <span class="tpill tc" style={tagStyle(tag)}>{tag.name}</span>)}
         <span class="who">
@@ -269,7 +309,7 @@ function Card(props: { paper: FeedPaper }) {
         </span>
         <span class="newpill" hidden>{t.feed.newPill}</span>
       </div>
-      <h3 id={`pt-${p.id}`}>{p.title}</h3>
+      <h3 id={`pt-${p.id}`}><a href={`/papers/${p.id}`}>{p.title}</a></h3>
       {metaParts.length ? (
         <div class="meta">
           {authors}

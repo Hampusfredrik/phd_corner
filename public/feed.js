@@ -124,19 +124,33 @@
   var kicker = $('kicker');
   if (kicker && newCount > 0) kicker.textContent = kicker.textContent + ' \u00B7 ' + plural(S.newSince, newCount);
 
-  // --- Filters -----------------------------------------------------------------------------
+  // --- Filters and search -----------------------------------------------------------------
+  // Same rules as src/lib/search.ts: accents removed, lower case, punctuation as spaces, every word must occur.
+  function searchKey(text) {
+    return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  }
   var filters = Array.prototype.slice.call(document.querySelectorAll('button.filter'));
   var heading = $('feed-heading'), countEl = $('feed-count'), emptyEl = $('empty-filter');
   var divider = $('new-divider'), dividerText = $('new-divider-text');
-  function applyFilter(tag) {
+  var searchBox = $('search');
+  var state = { tag: 'all', q: '' };
+  function setLink(id, base, params) {
+    var a = $(id);
+    if (!a) return;
+    var qs = Object.keys(params).filter(function (k) { return params[k]; }).map(function (k) { return k + '=' + encodeURIComponent(params[k]); }).join('&');
+    a.setAttribute('href', base + (qs ? '?' + qs : ''));
+  }
+  function apply() {
+    var tag = state.tag, words = searchKey(state.q).split(' ').filter(Boolean);
     var shown = 0, shownNew = 0, firstNew = null;
     cards.forEach(function (c) {
       var tags = (c.getAttribute('data-tags') || '').split(',');
-      var show = tag === 'all' || tags.indexOf(tag) !== -1;
+      var text = c.getAttribute('data-search') || '';
+      var show = (tag === 'all' || tags.indexOf(tag) !== -1) && words.every(function (w) { return text.indexOf(w) !== -1; });
       c.hidden = !show;
       if (show) { shown++; if (c.getAttribute('data-new') === '1') { shownNew++; if (!firstNew) firstNew = c; } }
     });
-    var name = S.allPapers;
+    var name = words.length && tag === 'all' ? S.searchResults : S.allPapers;
     filters.forEach(function (b) {
       var on = b.getAttribute('data-tag') === tag;
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
@@ -149,17 +163,53 @@
       divider.hidden = shownNew === 0;
       if (firstNew) { dividerText.textContent = plural(S.divider, shownNew); firstNew.parentNode.insertBefore(divider, firstNew); }
     }
+    var params = { tag: tag === 'all' ? '' : tag, q: state.q.trim() };
+    setLink('export-ris', '/export.ris', params);
+    setLink('export-bib', '/export.bib', params);
+    var rss = $('rss');
+    if (rss) setLink('rss', rss.getAttribute('data-base'), { tag: params.tag });
     try {
       var url = new URL(location.href);
-      if (tag === 'all') url.searchParams.delete('tag'); else url.searchParams.set('tag', tag);
-      ['saved', 'updated', 'me', 'looked'].forEach(function (k) { url.searchParams.delete(k); });
+      ['saved', 'updated', 'me', 'looked', 'tag', 'q'].forEach(function (k) { url.searchParams.delete(k); });
+      if (params.tag) url.searchParams.set('tag', params.tag);
+      if (params.q) url.searchParams.set('q', params.q);
       history.replaceState(null, '', url.pathname + url.search + url.hash);
     } catch (e) {}
   }
-  filters.forEach(function (b) { b.addEventListener('click', function () { applyFilter(b.getAttribute('data-tag')); }); });
-  var startTag = new URLSearchParams(location.search).get('tag');
-  var known = filters.some(function (b) { return b.getAttribute('data-tag') === startTag; });
-  applyFilter(known ? startTag : 'all');
+  filters.forEach(function (b) {
+    b.addEventListener('click', function () {
+      state.tag = b.getAttribute('data-tag');
+      if (state.tag !== 'all') countOpen([state.tag]);
+      apply();
+    });
+  });
+  if (searchBox) {
+    searchBox.addEventListener('input', function () { state.q = searchBox.value; apply(); });
+    $('search-form').addEventListener('submit', function (e) { e.preventDefault(); state.q = searchBox.value; apply(); });
+  }
+
+  // --- "Opened" tags, counted in this browser --------------------------------------------------
+  // A tag counts as opened when its filter is clicked, or when a paper with that tag is opened
+  // (its title, PubMed, Publisher or Free full text link).
+  var OPENS_KEY = 'pc_opens';
+  function opens() { try { return JSON.parse(load(OPENS_KEY) || '{}') || {}; } catch (e) { return {}; } }
+  function countOpen(tagIds) {
+    var o = opens();
+    tagIds.forEach(function (id) { if (id) o[id] = (o[id] || 0) + 1; });
+    store(OPENS_KEY, JSON.stringify(o));
+  }
+  cards.forEach(function (c) {
+    Array.prototype.forEach.call(c.querySelectorAll('a.lp, h3 a'), function (a) {
+      a.addEventListener('click', function () { countOpen((c.getAttribute('data-tags') || '').split(',')); });
+    });
+  });
+
+  var startParams = new URLSearchParams(location.search);
+  var startTag = startParams.get('tag');
+  if (filters.some(function (b) { return b.getAttribute('data-tag') === startTag; })) state.tag = startTag;
+  state.q = startParams.get('q') || '';
+  if (searchBox) searchBox.value = state.q;
+  apply();
 
   // --- Read it -----------------------------------------------------------------------------
   var CHECK = '<svg aria-hidden="true" class="check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>';
@@ -204,4 +254,51 @@
         .then(function () { btn.disabled = false; btn.focus(); });
     });
   });
+
+  // --- Picked for you --------------------------------------------------------------------------
+  // Up to three papers with the tags this browser opens most. Left out: papers you shared or have
+  // marked as read. The row stays hidden until at least PICKS_MIN_OPENS tags have been opened.
+  var PICKS_MIN_OPENS = 3;
+  (function picks() {
+    var section = $('picks'), row = $('pick-row');
+    if (!section || !row) return;
+    var o = opens();
+    var total = Object.keys(o).reduce(function (n, k) { return n + o[k]; }, 0);
+    if (total < PICKS_MIN_OPENS) return;
+    var p = me();
+    var tagNames = {}, tagStyles = {};
+    filters.forEach(function (b) { tagNames[b.getAttribute('data-tag')] = b.getAttribute('data-name'); tagStyles[b.getAttribute('data-tag')] = b.getAttribute('style') || ''; });
+    var ranked = Object.keys(o).filter(function (k) { return tagNames[k]; }).sort(function (a, b) { return o[b] - o[a]; });
+    var chosen = [], used = {};
+    ranked.forEach(function (tag) {
+      if (chosen.length >= 3) return;
+      for (var i = 0; i < cards.length; i++) {
+        var c = cards[i], id = c.getAttribute('data-id');
+        if (used[id]) continue;
+        if ((c.getAttribute('data-tags') || '').split(',').indexOf(tag) === -1) continue;
+        if (p && (c.getAttribute('data-by') === String(p.id) || readers(c).indexOf(String(p.id)) !== -1)) continue;
+        used[id] = true;
+        chosen.push({ card: c, tag: tag });
+        break;
+      }
+    });
+    if (chosen.length === 0) return;
+    chosen.forEach(function (pick) {
+      var a = document.createElement('a');
+      a.className = 'pick press';
+      a.href = '/papers/' + pick.card.getAttribute('data-id');
+      var blob = document.createElement('span');
+      blob.className = 'pblob' + (tagStyles[pick.tag] ? ' tc' : '');
+      blob.setAttribute('aria-hidden', 'true');
+      if (tagStyles[pick.tag]) blob.setAttribute('style', tagStyles[pick.tag]);
+      var title = document.createElement('strong');
+      title.textContent = pick.card.querySelector('h3').textContent;
+      var why = document.createElement('span');
+      why.textContent = S.because.replace('{tag}', tagNames[pick.tag]);
+      a.appendChild(blob); a.appendChild(title); a.appendChild(why);
+      a.addEventListener('click', function () { countOpen((pick.card.getAttribute('data-tags') || '').split(',')); });
+      row.appendChild(a);
+    });
+    section.hidden = false;
+  })();
 })();

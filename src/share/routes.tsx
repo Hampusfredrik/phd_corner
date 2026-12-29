@@ -27,7 +27,8 @@ const DOI_SHAPE = /^10\.\d{4,9}\/\S+$/;
 
 async function home(c: Context<AppEnv>, extra: { flash?: string; input?: string; error?: string; me?: number } = {}, status: 200 | 400 = 200) {
   const [papers, tags, people] = await Promise.all([feedPapers(c.env.DB), listTags(c.env.DB), listPeople(c.env.DB)]);
-  return c.html(<FeedPage papers={papers} tags={tags} people={people} now={Date.now()} {...extra} />, status);
+  const feedToken = (c.env.FEED_TOKEN ?? '').length >= 32 ? c.env.FEED_TOKEN : null;
+  return c.html(<FeedPage papers={papers} tags={tags} people={people} now={Date.now()} feedToken={feedToken} {...extra} />, status);
 }
 
 async function duplicatePage(c: Context<AppEnv>, paper: Paper, extra: { form?: ShareForm; errors?: Record<string, string>; suggestions?: Parameters<typeof DuplicatePage>[0]['suggestions']; flash?: string } = {}, status: 200 | 409 | 422 = 409) {

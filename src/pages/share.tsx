@@ -1,14 +1,11 @@
 import type { Child } from 'hono/jsx';
 import { Layout } from './layout.tsx';
 import { t } from '../strings.ts';
-import { TAG_KINDS, type Paper, type Person, type Tag, type TagKind } from '../db/queries.ts';
+import { TAG_KINDS, type Edit, type Paper, type Person, type Tag, type TagKind } from '../db/queries.ts';
 import { authorLine, type Reference, type Source } from '../lookup/types.ts';
 import { NOTE_MAX, type ShareForm, type Suggestion } from '../share/form.ts';
 
-/**
- * Phase 2 pages: plain, accessible forms in the A5 colours and fonts.
- * Phase 3 replaces the home page with the full A5 feed design.
- */
+/** The form pages (preview, duplicate, paper details): plain, accessible forms in the A5 colours and fonts. */
 const css = `
 main{max-width:860px;margin:0 auto;padding:32px 20px 64px;display:flex;flex-direction:column;gap:24px}
 header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
@@ -59,6 +56,10 @@ legend{font-weight:600;font-size:17px;padding:0;margin-bottom:4px}
 .links a{display:inline-flex;align-items:center;min-height:44px;font-weight:600}
 .paper-title{font-family:'Bricolage Grotesque',sans-serif;font-variation-settings:'wght' 620;font-size:22px;line-height:1.25;margin:0}
 .note{border-radius:16px 16px 16px 4px;background:var(--soft);padding:10px 14px}
+.history{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.history li{line-height:1.45}
+.history time{color:var(--muted);font-size:14px;display:block}
+.abstract{white-space:pre-line;line-height:1.6}
 .linkbtn{background:none;border:0;padding:0;min-height:44px;font-weight:600;text-decoration:underline;color:inherit}
 `;
 
@@ -78,11 +79,11 @@ function colourStyle(tag: Pick<Tag, 'colour_light' | 'colour_dark'>): string | u
   return `--cl:${tag.colour_light};--cd:${tag.colour_dark ?? tag.colour_light}`;
 }
 
-function formatDate(ms: number): string {
+export function formatDate(ms: number): string {
   return new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 }
 
-function Page(props: { title: string; children: Child; script?: boolean }) {
+export function Page(props: { title: string; children: Child; script?: boolean }) {
   return (
     <Layout title={props.title === t.siteName ? t.siteName : `${props.title} · ${t.siteName}`} css={css + tagColourCss}>
       <main>
@@ -121,7 +122,7 @@ export function TagList(props: { tags: Tag[] }) {
   );
 }
 
-function Links(props: { doi: string | null; pmid: string | null; oaUrl: string | null; oaIsPdf: boolean }) {
+export function Links(props: { doi: string | null; pmid: string | null; oaUrl: string | null; oaIsPdf: boolean }) {
   return (
     <div class="links">
       {props.pmid ? <a href={`https://pubmed.ncbi.nlm.nih.gov/${props.pmid}/`} rel="noopener noreferrer" target="_blank">{t.paper.pubmed}</a> : null}
@@ -131,11 +132,12 @@ function Links(props: { doi: string | null; pmid: string | null; oaUrl: string |
   );
 }
 
-function RefSummary(props: { title: string | null; authors: Reference['authors']; journal: string | null; year: number | null }) {
+export function RefSummary(props: { title?: string | null; authors: Reference['authors']; journal: string | null; year: number | null }) {
   const authors = authorLine(props.authors, t.paper.etAl);
   return (
     <>
-      {props.title ? <h2 class="paper-title">{props.title}</h2> : <p class="muted">{t.share.noTitle}</p>}
+      {/* title undefined: the caller shows the title itself. */}
+      {props.title === undefined ? null : props.title ? <h2 class="paper-title">{props.title}</h2> : <p class="muted">{t.share.noTitle}</p>}
       {authors || props.journal || props.year ? (
         <p class="meta">
           {authors}
@@ -324,6 +326,86 @@ export function DuplicatePage(props: {
           <a class="btn secondary press" href="/">{t.share.cancel}</a>
         </div>
       </form>
+    </Page>
+  );
+}
+
+function historyText(e: Edit): { who: string; what: string } {
+  const h = t.paper.historyLine;
+  const [prefix, field = ''] = e.field.split(':');
+  const fieldName = t.paper.fieldNames[field] ?? field;
+  if (prefix === 'lookup') return { who: e.person_name ?? t.paper.lookupBot, what: h.lookup(fieldName) };
+  if (prefix === 'admin') return { who: e.person_name ?? t.paper.adminBot, what: h.admin(fieldName, field === 'note' || field === 'title' || field === 'journal' || field === 'year' ? e.new_value ?? '' : '') };
+  const who = e.person_name ?? t.paper.someone;
+  if (e.field === 'tag_added') return { who, what: h.tag_added(e.new_value ?? '') };
+  if (e.field === 'tag_removed') return { who, what: h.tag_removed(e.old_value ?? '') };
+  if (e.field === 'note') return { who, what: h.note(e.new_value ?? '') };
+  return { who, what: e.field };
+}
+
+export function PaperPage(props: {
+  paper: Paper;
+  history: Edit[];
+  form: ShareForm;
+  people: Person[];
+  tags: Tag[];
+  errors?: Partial<Record<string, string>>;
+  suggestions?: Suggestion[];
+  flash?: string;
+  /** The person who just saved, remembered by share.js as "Posting as". */
+  me?: number;
+}) {
+  const p = props.paper;
+  const errors = props.errors ?? {};
+  const date = formatDate(p.added_at);
+  return (
+    <Page title={p.title} script>
+      <p><a href={`/#paper-${p.id}`}>{t.paper.back}</a></p>
+      {props.flash ? <p class="notice" role="status">{props.flash}</p> : null}
+      {props.me ? <span id="pc-me" data-id={String(props.me)} hidden></span> : null}
+      {Object.keys(errors).length ? <p class="error" role="alert">{t.share.errors.fixBelow}</p> : null}
+      <article class="card" aria-labelledby="paper-title">
+        <TagList tags={p.tags} />
+        <h1 id="paper-title" class="paper-title">{p.title}</h1>
+        <RefSummary authors={p.authors} journal={p.journal} year={p.year} />
+        <p class="muted">{p.added_by_name ? t.paper.sharedBy(p.added_by_name, date) : t.paper.sharedOn(date)}</p>
+        {p.note ? <p class="note">{`\u201C${p.note}\u201D`}</p> : null}
+        <h2>{t.paper.abstract}</h2>
+        {p.abstract ? <p class="abstract">{p.abstract}</p> : <p class="muted">{t.paper.noAbstract}</p>}
+        <Links doi={p.doi} pmid={p.pmid} oaUrl={p.oa_url} oaIsPdf={p.oa_is_pdf === 1} />
+        <p class="row">
+          <span>{t.paper.export}:</span>
+          <a href={`/papers/${p.id}/export.ris`} download="">RIS</a>
+          <a href={`/papers/${p.id}/export.bib`} download="">BibTeX</a>
+        </p>
+      </article>
+
+      <form method="post" action={`/papers/${p.id}/edit`} class="card" id="share-form" novalidate aria-labelledby="edit-heading">
+        <h2 id="edit-heading">{t.paper.edit}</h2>
+        <p class="hint">{t.paper.editIntro}</p>
+        <Pickers form={props.form} people={props.people} tags={props.tags} errors={errors} suggestions={props.suggestions ?? []} action={`/papers/${p.id}/edit`} />
+        <div class="row">
+          <button class="btn press" type="submit">{t.paper.saveChanges}</button>
+          <a class="btn secondary press" href={`/#paper-${p.id}`}>{t.share.cancel}</a>
+        </div>
+      </form>
+
+      <section class="card" aria-labelledby="history-heading">
+        <h2 id="history-heading">{t.paper.history}</h2>
+        {props.history.length === 0 ? <p class="muted">{t.paper.noHistory}</p> : (
+          <ol class="history">
+            {props.history.map((e) => {
+              const { who, what } = historyText(e);
+              return (
+                <li>
+                  <time datetime={new Date(e.created_at).toISOString()}>{formatDate(e.created_at)}</time>
+                  <strong>{who}</strong> {what}
+                </li>
+              );
+            })}
+          </ol>
+        )}
+      </section>
     </Page>
   );
 }

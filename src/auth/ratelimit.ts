@@ -8,7 +8,7 @@ export const MAX_FAILURES = 10;
 export const WINDOW_MS = 15 * 60 * 1000;
 const KEEP_MS = 24 * 60 * 60 * 1000;
 
-export type AttemptKind = 'group' | 'admin' | 'invite';
+export type AttemptKind = 'group' | 'admin' | 'invite' | 'feed';
 
 export function clientIp(req: Request): string {
   return req.headers.get('CF-Connecting-IP') ?? 'unknown';

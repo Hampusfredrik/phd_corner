@@ -6,10 +6,12 @@ import { describeHashProblem, verifyPassword } from './auth/password.ts';
 import { COOKIE_NAMES, cookieOptions, createSessionValue, verifySessionValue, type SessionKind } from './auth/session.ts';
 import { clientIp, isLimited, recordFailure, type AttemptKind } from './auth/ratelimit.ts';
 import { stringsEqual } from './lib/bytes.ts';
+import { activeInviteToken } from './auth/invite.ts';
 import { LoginPage, MessagePage } from './pages/login.tsx';
-import { AdminPlaceholder } from './pages/placeholders.tsx';
+import { adminRoutes } from './admin/routes.tsx';
 import { shareRoutes } from './share/routes.tsx';
 import { apiRoutes } from './share/api.ts';
+import { extrasRoutes } from './extras/routes.tsx';
 
 export const ROBOTS_TXT = 'User-agent: *\nDisallow: /\n';
 
@@ -32,6 +34,8 @@ export function isPublicPath(method: string, path: string): boolean {
   // The theme script is also used on the login page. It holds no data.
   if (path === '/theme.js') return method === 'GET' || method === 'HEAD';
   if (/^\/join\/[^/]+$/.test(path)) return method === 'GET' || method === 'HEAD';
+  // RSS readers cannot log in: the secret feed token in the address is checked by the route.
+  if (/^\/rss\/[^/]+$/.test(path)) return method === 'GET' || method === 'HEAD';
   return false;
 }
 
@@ -126,7 +130,7 @@ export function createApp() {
     if (await isLimited(c.env.DB, ip, 'invite')) {
       return c.html(<MessagePage title={t.login.title} message={t.login.tooManyAttempts} linkHref="/login" linkText={t.login.submit} />, 429);
     }
-    const expected = c.env.INVITE_TOKEN ?? '';
+    const expected = await activeInviteToken(c.env);
     const ok = expected.length >= 32 && (await stringsEqual(c.req.param('token'), expected));
     if (!ok) {
       await recordFailure(c.env.DB, ip, 'invite');
@@ -149,10 +153,11 @@ export function createApp() {
   });
   app.post('/admin/login', async (c) => passwordLogin(c, 'admin'));
 
-  // --- Pages (filled in by later phases) ---------------------------------------------------
+  // --- Pages ---------------------------------------------------------------------------------
   shareRoutes(app);
   apiRoutes(app);
-  app.get('/admin', (c) => c.html(<AdminPlaceholder />));
+  extrasRoutes(app);
+  adminRoutes(app);
 
   // Static files (CSS, JS, icons). Reached only after the session check above.
   app.get('*', (c) => c.env.ASSETS.fetch(c.req.raw));
