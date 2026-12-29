@@ -50,12 +50,45 @@
     if (meSelect) meSelect.value = p ? String(p.id) : '';
     if (meNewField) meNewField.hidden = !meSelect || meSelect.value !== 'new';
   }
-  // A message under the name box, read out by screen readers.
-  function showNameError(text) {
-    var el = $('me-error');
-    el.textContent = text;
-    el.hidden = !text;
-    meNew.setAttribute('aria-invalid', text ? 'true' : 'false');
+  // A message under a name box, read out by screen readers.
+  function showNameError(input, errorEl, text) {
+    errorEl.textContent = text;
+    errorEl.hidden = !text;
+    input.setAttribute('aria-invalid', text ? 'true' : 'false');
+  }
+  function addOption(select, p) {
+    if (!select) return;
+    for (var i = 0; i < select.options.length; i++) if (select.options[i].value === String(p.id)) return;
+    var opt = document.createElement('option');
+    opt.value = String(p.id); opt.textContent = p.name;
+    select.insertBefore(opt, select.lastElementChild);
+  }
+  /**
+   * Saves the choice in a name list: an existing person, or "+ Add me" with a new name.
+   * Calls done() once the name is remembered; shows a message if the name is taken.
+   */
+  function chooseName(select, newInput, errorEl, done) {
+    var v = select.value;
+    if (v && v !== 'new') { store(ME_KEY, v); done(); return; }
+    if (v !== 'new' || !newInput.value.trim()) { newInput.focus(); return; }
+    fetch('/api/people', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: newInput.value }) })
+      .then(function (r) {
+        if (r.status === 409) return r.json().then(function (j) { throw { taken: j.taken }; });
+        if (!r.ok) throw new Error();
+        return r.json();
+      })
+      .then(function (p) {
+        if (!personById(p.id)) people.push(p);
+        addOption(meSelect, p);
+        addOption($('welcome-select'), p);
+        store(ME_KEY, String(p.id));
+        newInput.value = '';
+        done();
+      })
+      .catch(function (err) {
+        if (err && err.taken) { showNameError(newInput, errorEl, S.nameTaken.replace('{name}', err.taken)); newInput.focus(); }
+        else showNameError(newInput, errorEl, S.nameFailed);
+      });
   }
   function openPanel(open) {
     panel.hidden = !open;
@@ -67,35 +100,48 @@
     renderMe();
     meChange.addEventListener('click', function () { openPanel(panel.hidden); });
     meChoose.addEventListener('click', function () { openPanel(panel.hidden); });
-    meNew.addEventListener('input', function () { showNameError(''); });
+    meNew.addEventListener('input', function () { showNameError(meNew, $('me-error'), ''); });
     meSelect.addEventListener('change', function () { meNewField.hidden = meSelect.value !== 'new'; if (!meNewField.hidden) meNew.focus(); });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !panel.hidden) { openPanel(false); (me() ? meChange : meChoose).focus(); } });
     panel.addEventListener('submit', function (e) {
       e.preventDefault();
-      var v = meSelect.value;
-      if (v && v !== 'new') { store(ME_KEY, v); renderMe(); openPanel(false); syncReads(); meChange.focus(); return; }
-      if (v === 'new' && meNew.value.trim()) {
-        fetch('/api/people', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: meNew.value }) })
-          .then(function (r) {
-            if (r.status === 409) return r.json().then(function (j) { throw { taken: j.taken }; });
-            if (!r.ok) throw new Error();
-            return r.json();
-          })
-          .then(function (p) {
-            if (!personById(p.id)) {
-              people.push(p);
-              var opt = document.createElement('option');
-              opt.value = String(p.id); opt.textContent = p.name;
-              meSelect.insertBefore(opt, meSelect.lastElementChild);
-            }
-            store(ME_KEY, String(p.id)); meNew.value = ''; renderMe(); openPanel(false); syncReads(); meChange.focus();
-          })
-          .catch(function (err) {
-            if (err && err.taken) { showNameError(S.nameTaken.replace('{name}', err.taken)); meNew.focus(); }
-            else say(S.nameFailed);
-          });
-      }
+      chooseName(meSelect, meNew, $('me-error'), function () { renderMe(); openPanel(false); syncReads(); meChange.focus(); });
     });
+  }
+
+  // --- Welcome box (first visit in this browser, and from "How this site works") --------------
+  var WELCOME_KEY = 'pc_welcomed';
+  var welcome = $('welcome');
+  if (welcome && typeof welcome.showModal === 'function') {
+    var wSelect = $('welcome-select'), wNewField = $('welcome-new-field'), wNew = $('welcome-new'), wError = $('welcome-error');
+    var opener = null;
+    var openWelcome = function () {
+      opener = document.activeElement;
+      var p = me();
+      wSelect.value = p ? String(p.id) : '';
+      wNewField.hidden = wSelect.value !== 'new';
+      showNameError(wNew, wError, '');
+      welcome.showModal();
+    };
+    var closeWelcome = function () {
+      store(WELCOME_KEY, '1');
+      if (welcome.open) welcome.close();
+    };
+    // Esc closes the box (the browser does that); count it as "Not now".
+    welcome.addEventListener('close', function () {
+      store(WELCOME_KEY, '1');
+      if (opener && opener.focus) opener.focus();
+    });
+    wSelect.addEventListener('change', function () { wNewField.hidden = wSelect.value !== 'new'; if (!wNewField.hidden) wNew.focus(); });
+    wNew.addEventListener('input', function () { showNameError(wNew, wError, ''); });
+    $('welcome-later').addEventListener('click', closeWelcome);
+    $('welcome-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      chooseName(wSelect, wNew, wError, function () { renderMe(); syncReads(); closeWelcome(); });
+    });
+    var howLink = $('how-link');
+    if (howLink) { howLink.hidden = false; howLink.addEventListener('click', openWelcome); }
+    if (!load(WELCOME_KEY)) openWelcome();
   }
 
   // --- Relative times ----------------------------------------------------------------------

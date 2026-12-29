@@ -206,6 +206,21 @@ export const t = {
       because: 'Because you often open {tag}',
     },
   },
+  welcome: {
+    title: 'Welcome to The PhD corner!',
+    paragraphs: [
+      'There are no accounts here: no e-mail, no password. We keep as little information about you as we can, due to GDPR.',
+      "Instead, pick a name. It shows who shared a paper, who has read it and who wrote a comment. Please use your first name (or full name) so the group knows who is who. But if you'd rather be anonymous that's fine too, and you can choose a fictitious name.",
+    ],
+    goodToKnowLabel: 'Good to know:',
+    goodToKnow: 'everyone in the group can see what is done in a name, and anyone could in principle act in another person\u2019s name. In a small group of PhD students we trust each other with that. To have your name removed, ask the admin (Hampus).',
+    nameLabel: 'Your name',
+    choose: 'Choose your name',
+    newName: 'Your name, if you are new here',
+    save: 'Save',
+    notNow: 'Not now',
+    howLink: 'How this site works',
+  },
   rss: {
     title: 'The PhD corner',
     titleTag: (tag: string) => `The PhD corner: ${tag}`,

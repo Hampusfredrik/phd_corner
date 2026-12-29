@@ -164,3 +164,15 @@ describe('theme script', () => {
     expect(await res.text()).toContain('pc_theme');
   });
 });
+
+describe('welcome box', () => {
+  it('is on the feed with the text, the names and Save / Not now', async () => {
+    const html = await (await call('/', { headers: { Cookie: await loginCookie() } })).text();
+    expect(html).toContain('<dialog id="welcome" class="welcome" aria-labelledby="welcome-title">');
+    expect(html).toContain('Welcome to The PhD corner!');
+    expect(html).toContain('ask the admin (Hampus).');
+    expect(html).toContain('that&#39;s fine too');
+    expect(html).toContain('id="welcome-later"');
+    expect(html).toContain('id="how-link" hidden');
+  });
+});

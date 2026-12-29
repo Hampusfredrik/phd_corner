@@ -134,6 +134,16 @@ a:hover{opacity:.85}
 .pick strong{position:relative;font-family:'Bricolage Grotesque',sans-serif;font-variation-settings:'wght' 620;font-size:17px;line-height:1.3;padding-right:36px}
 .pick span{position:relative;font-size:13px;color:var(--muted)}
 footer{display:flex;gap:16px;align-items:center;flex-wrap:wrap;font-size:14px;color:var(--muted);padding-top:8px}
+.welcome{border:0;border-radius:28px 28px 28px 8px;padding:0;max-width:min(560px,calc(100vw - 32px));background:var(--card);color:var(--ink);box-shadow:0 24px 60px -24px rgba(20,48,74,.7)}
+.welcome::backdrop{background:rgba(14,27,43,.55)}
+.welcome form{display:flex;flex-direction:column;gap:12px;padding:26px 28px}
+.welcome h2{margin:0 0 4px;font-family:'Bricolage Grotesque',sans-serif;font-variation-settings:'wght' 750;font-size:28px;letter-spacing:-0.02em;line-height:1.15}
+.welcome p{margin:0;line-height:1.55}
+.welcome label{font-weight:600;font-size:14px;margin-top:6px}
+.welcome select,.welcome input{font:inherit;color:var(--ink);background:var(--card);border:1.5px solid var(--line);border-radius:12px;padding:8px 10px;min-height:44px;width:100%}
+.wfield{display:flex;flex-direction:column;gap:6px}
+.wbuttons{display:flex;flex-wrap:wrap;gap:10px;margin-top:6px}
+.wsave{border:0;border-radius:15px;padding:0 22px;min-height:44px;font-weight:600;color:var(--onAccent);background:var(--accent)}
 footer a{display:inline-flex;align-items:center;min-height:44px;font-weight:600}
 @media (max-width:640px){
   .hero-in{padding:18px 20px 84px;gap:30px}
@@ -285,9 +295,32 @@ export function FeedPage(props: FeedProps) {
         </div>
         <footer>
           <form method="post" action="/logout"><button class="softbtn press" type="submit">{t.logout}</button></form>
+          <button type="button" class="linkbtn" id="how-link" hidden>{t.welcome.howLink}</button>
           <a href="/admin">{t.feed.admin}</a>
         </footer>
       </div>
+      <dialog id="welcome" class="welcome" aria-labelledby="welcome-title">
+        <form id="welcome-form" novalidate>
+          <h2 id="welcome-title">{t.welcome.title}</h2>
+          {t.welcome.paragraphs.map((text) => <p>{text}</p>)}
+          <p><strong>{t.welcome.goodToKnowLabel}</strong> {t.welcome.goodToKnow}</p>
+          <label for="welcome-select">{t.welcome.nameLabel}</label>
+          <select id="welcome-select">
+            <option value="">{t.welcome.choose}</option>
+            {people.map((p) => <option value={String(p.id)}>{p.name}</option>)}
+            <option value="new">{t.share.personAddMe}</option>
+          </select>
+          <div id="welcome-new-field" hidden class="wfield">
+            <label for="welcome-new">{t.welcome.newName}</label>
+            <input id="welcome-new" type="text" maxlength={40} autocomplete="name" aria-describedby="welcome-error" />
+          </div>
+          <p id="welcome-error" class="me-error" role="alert" hidden></p>
+          <div class="wbuttons">
+            <button type="submit" class="wsave press">{t.welcome.save}</button>
+            <button type="button" class="softbtn press" id="welcome-later">{t.welcome.notNow}</button>
+          </div>
+        </form>
+      </dialog>
       <script type="application/json" id="pc-config">{raw(JSON.stringify(config).replace(/</g, '\\u003c'))}</script>
       <script src="/feed.js" defer></script>
     </Layout>
