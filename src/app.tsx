@@ -2,7 +2,7 @@ import { Hono, type Context } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import type { AppEnv } from './env.ts';
 import { t } from './strings.ts';
-import { verifyPassword } from './auth/password.ts';
+import { describeHashProblem, verifyPassword } from './auth/password.ts';
 import { COOKIE_NAMES, cookieOptions, createSessionValue, verifySessionValue, type SessionKind } from './auth/session.ts';
 import { clientIp, isLimited, recordFailure, type AttemptKind } from './auth/ratelimit.ts';
 import { stringsEqual } from './lib/bytes.ts';
@@ -174,9 +174,15 @@ async function passwordLogin(c: Context<AppEnv>, kind: 'group' | 'admin') {
   }
   const password = typeof body.password === 'string' ? body.password : '';
   const stored = kind === 'group' ? c.env.GROUP_PASSWORD_HASH : c.env.ADMIN_PASSWORD_HASH;
-  if (!stored) console.error(`${kind === 'group' ? 'GROUP' : 'ADMIN'}_PASSWORD_HASH is not set`);
+  const secretName = kind === 'group' ? 'GROUP_PASSWORD_HASH' : 'ADMIN_PASSWORD_HASH';
+  const problem = describeHashProblem(stored);
+  if (problem) console.error(`Login refused: ${secretName} is ${problem}. Fix it under Settings > Variables and Secrets.`);
 
   if (!(await verifyPassword(password, stored))) {
+    if (!problem) {
+      const spaces = password !== password.trim() ? ' The typed password starts or ends with a space.' : '';
+      console.warn(`Login refused: the password does not match ${secretName}.${spaces}`);
+    }
     await recordFailure(c.env.DB, ip, attemptKind);
     const error = kind === 'group' ? t.login.wrongPassword : t.admin.wrongPassword;
     return c.html(<LoginPage kind={kind} action={action} next={next} error={error} />, 401);

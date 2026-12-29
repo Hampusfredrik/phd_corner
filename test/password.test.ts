@@ -28,3 +28,17 @@ describe('password hashing', () => {
     await expect(hashPassword('')).rejects.toThrow();
   });
 });
+
+import { describeHashProblem } from '../src/auth/password.ts';
+
+describe('describeHashProblem', () => {
+  const good = 'pbkdf2_sha256$1000$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+  it('says why a stored hash cannot be used, without showing it', () => {
+    expect(describeHashProblem(undefined)).toBe('not set');
+    expect(describeHashProblem('  ')).toBe('empty');
+    expect(describeHashProblem(good)).toBeNull();
+    expect(describeHashProblem(`"${good}"`)).toContain('quote marks');
+    expect(describeHashProblem('pbkdf2_sha256Z-8Ndkh5')).toContain('1 parts');
+    expect(describeHashProblem('hunter2')).not.toContain('hunter2');
+  });
+});

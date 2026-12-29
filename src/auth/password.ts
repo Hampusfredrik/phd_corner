@@ -56,3 +56,19 @@ export async function verifyPassword(password: string, stored: string | undefine
   const candidate = await derive(password, parsed.salt, parsed.iterations);
   return bytesEqual(candidate, parsed.hash);
 }
+
+/**
+ * Why a stored hash cannot be used, for the server log. Never includes the hash or any password.
+ * Returns null when the hash is readable.
+ */
+export function describeHashProblem(stored: string | undefined): string | null {
+  if (stored === undefined) return 'not set';
+  if (!stored.trim()) return 'empty';
+  if (parseHash(stored)) return null;
+  const s = stored.trim();
+  const parts = s.split('$');
+  const hints = [`${s.length} characters`, `${parts.length} parts separated by $ (expected 4)`];
+  if (/^["'“‘]|["'”’]$/.test(s)) hints.push('has quote marks around it');
+  if (parts[0] !== PREFIX) hints.push(`does not start with ${PREFIX}$`);
+  return `unreadable: ${hints.join(', ')}`;
+}
