@@ -98,6 +98,7 @@ export async function getPaper(db: D1Database, id: number): Promise<Paper | null
 
 export interface FeedPaper extends Paper {
   readers: number[];
+  comments: number;
 }
 
 /** Every paper, newest first, with the ids of the people who marked it as read. */
@@ -109,7 +110,9 @@ export async function feedPapers(db: D1Database): Promise<FeedPaper[]> {
   const reads = await db.prepare('SELECT paper_id, person_id FROM reads').all<{ paper_id: number; person_id: number }>();
   const byPaper = new Map<number, number[]>();
   for (const r of reads.results) byPaper.set(r.paper_id, [...(byPaper.get(r.paper_id) ?? []), r.person_id]);
-  return papers.map((p) => ({ ...p, readers: byPaper.get(p.id) ?? [] }));
+  const counts = await db.prepare('SELECT paper_id, count(*) AS n FROM comments GROUP BY paper_id').all<{ paper_id: number; n: number }>();
+  const commentCount = new Map(counts.results.map((r) => [r.paper_id, r.n]));
+  return papers.map((p) => ({ ...p, readers: byPaper.get(p.id) ?? [], comments: commentCount.get(p.id) ?? 0 }));
 }
 
 /** Every paper with its tags, newest first (for exports and RSS). */
@@ -137,5 +140,24 @@ export async function paperHistory(db: D1Database, paperId: number): Promise<Edi
     )
     .bind(paperId)
     .all<Edit>();
+  return results;
+}
+
+export interface Comment {
+  id: number;
+  body: string;
+  created_at: number;
+  person_name: string | null;
+}
+
+/** A paper's comments, oldest first (a conversation reads top to bottom). */
+export async function paperComments(db: D1Database, paperId: number): Promise<Comment[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT c.id, c.body, c.created_at, pe.name AS person_name FROM comments c LEFT JOIN people pe ON pe.id = c.person_id
+       WHERE c.paper_id = ? ORDER BY c.created_at, c.id`,
+    )
+    .bind(paperId)
+    .all<Comment>();
   return results;
 }

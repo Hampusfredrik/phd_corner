@@ -1,9 +1,11 @@
-import { getJson, userAgent } from './http.ts';
+import { getJson, getText, userAgent } from './http.ts';
+import { stripTags } from '../lib/text.ts';
 import type { Author } from './types.ts';
 
 /**
  * NCBI E-utilities (db=pubmed), with tool= and email= on every request as NCBI asks.
- * Without an API key NCBI allows at most 3 requests per second; one share makes at most two.
+ * Without an API key NCBI allows at most 3 requests per second; one share makes at most three
+ * (esearch, esummary, efetch), one after the other.
  *
  * Finding the PMID for a DOI: esearch with  term=<doi>[doi]
  * Tested on 2026-12-29 (through PubMed's search) with real DOIs, each giving exactly one PMID:
@@ -97,4 +99,45 @@ export async function findByDoi(doi: string, contact: string): Promise<PubmedSum
     if (sum?.doi === doi.toLowerCase()) return sum;
   }
   return null;
+}
+
+/**
+ * The abstract comes from efetch (esummary has none), as XML: db=pubmed, rettype=medline,
+ * retmode=xml, the combination the Biopython tutorial uses for PubMed records.
+ * The abstract is <MedlineCitation><Article><Abstract> with one <AbstractText> per paragraph;
+ * structured abstracts give each a Label ("METHODS"). Examples: Biopython's saved NCBI answers,
+ * Tests/Entrez/pubmed2.xml (plain) and pubmed5.xml (structured, with inline tags and entities).
+ * <CopyrightInformation> inside <Abstract> and <OtherAbstract> (translations) are left out.
+ */
+export function efetchUrl(pmid: string, contact: string): string {
+  const q = new URLSearchParams({ db: 'pubmed', id: pmid, rettype: 'medline', retmode: 'xml', tool: TOOL, email: contact });
+  return `${BASE}efetch.fcgi?${q}`;
+}
+
+/** The abstract of the record with this PMID, as plain text (paragraphs separated by a blank line). */
+export function parseEfetchAbstract(xml: string, pmid: string): string | null {
+  for (const article of xml.split(/<PubmedArticle>/).slice(1)) {
+    const id = article.match(/<MedlineCitation\b[^>]*>\s*<PMID\b[^>]*>(\d+)<\/PMID>/)?.[1];
+    if (id !== pmid) continue;
+    const abs = article.match(/<Abstract>([\s\S]*?)<\/Abstract>/)?.[1];
+    if (!abs) return null;
+    const parts: string[] = [];
+    for (const m of abs.matchAll(/<AbstractText\b([^>]*?)(?:\/>|>([\s\S]*?)<\/AbstractText>)/g)) {
+      const text = stripTags(m[2] ?? '');
+      if (!text) continue;
+      const label = stripTags(m[1]!.match(/\bLabel="([^"]*)"/)?.[1] ?? '');
+      parts.push(label ? `${label}: ${text}` : text);
+    }
+    return parts.length ? parts.join('\n\n') : null;
+  }
+  return null;
+}
+
+/** The PubMed abstract for a PMID. null: no abstract (or unknown PMID). undefined: failed. */
+export async function fetchAbstract(pmid: string, contact: string): Promise<string | null | undefined> {
+  const r = await getText(efetchUrl(pmid, contact), userAgent(contact));
+  if (r.kind === 'notfound') return null;
+  if (r.kind === 'error') return undefined;
+  if (!r.text.includes('<PubmedArticleSet')) return r.text.includes('<eFetchResult') ? null : undefined;
+  return parseEfetchAbstract(r.text, pmid);
 }

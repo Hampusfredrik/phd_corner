@@ -1,7 +1,7 @@
 import type { Child } from 'hono/jsx';
 import { Layout } from './layout.tsx';
 import { t } from '../strings.ts';
-import { TAG_KINDS, type Edit, type Paper, type Person, type Tag, type TagKind } from '../db/queries.ts';
+import { TAG_KINDS, type Comment, type Edit, type Paper, type Person, type Tag, type TagKind } from '../db/queries.ts';
 import { authorLine, type Reference, type Source } from '../lookup/types.ts';
 import { NOTE_MAX, type ShareForm, type Suggestion } from '../share/form.ts';
 
@@ -60,6 +60,12 @@ legend{font-weight:600;font-size:17px;padding:0;margin-bottom:4px}
 .history li{line-height:1.45}
 .history time{color:var(--muted);font-size:14px;display:block}
 .abstract{white-space:pre-line;line-height:1.6}
+.comments{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px}
+.comment{border-radius:16px 16px 16px 4px;background:var(--soft);padding:12px 16px;display:flex;flex-direction:column;gap:4px}
+.comment .who{font-size:14px;color:var(--muted)}
+.comment .who strong{color:var(--ink)}
+.comment p{white-space:pre-line}
+.comment form{align-self:flex-start}
 .linkbtn{background:none;border:0;padding:0;min-height:44px;font-weight:600;text-decoration:underline;color:inherit}
 `;
 
@@ -354,6 +360,10 @@ export function PaperPage(props: {
   flash?: string;
   /** The person who just saved, remembered by share.js as "Posting as". */
   me?: number;
+  comments: Comment[];
+  commentForm?: { person: string; newPerson: string; body: string };
+  commentErrors?: { person?: string; body?: string };
+  isAdmin?: boolean;
 }) {
   const p = props.paper;
   const errors = props.errors ?? {};
@@ -371,7 +381,15 @@ export function PaperPage(props: {
         <p class="muted">{p.added_by_name ? t.paper.sharedBy(p.added_by_name, date) : t.paper.sharedOn(date)}</p>
         {p.note ? <p class="note">{`\u201C${p.note}\u201D`}</p> : null}
         <h2>{t.paper.abstract}</h2>
-        {p.abstract ? <p class="abstract">{p.abstract}</p> : <p class="muted">{t.paper.noAbstract}</p>}
+        {p.abstract ? <p class="abstract">{p.abstract}</p> : (
+          <div class="row">
+            <p class="muted">{t.paper.noAbstract}</p>
+            <form method="post" action={`/papers/${p.id}/lookup`}>
+              <input type="hidden" name="back" value="paper" />
+              <button class="linkbtn" type="submit">{t.paper.lookupAgain}</button>
+            </form>
+          </div>
+        )}
         <Links doi={p.doi} pmid={p.pmid} oaUrl={p.oa_url} oaIsPdf={p.oa_is_pdf === 1} />
         <p class="row">
           <span>{t.paper.export}:</span>
@@ -379,6 +397,49 @@ export function PaperPage(props: {
           <a href={`/papers/${p.id}/export.bib`} download="">BibTeX</a>
         </p>
       </article>
+
+      <section class="card" id="comments" aria-labelledby="comments-heading">
+        <h2 id="comments-heading">{t.paper.comments}</h2>
+        {props.comments.length === 0 ? <p class="muted">{t.paper.noComments}</p> : (
+          <ol class="comments">
+            {props.comments.map((cm) => (
+              <li class="comment" id={`comment-${cm.id}`}>
+                <span class="who"><strong>{cm.person_name ?? t.paper.someone}</strong> · <time datetime={new Date(cm.created_at).toISOString()}>{formatDate(cm.created_at)}</time></span>
+                <p>{cm.body}</p>
+                {props.isAdmin ? (
+                  <form method="post" action={`/admin/comments/${cm.id}/delete`}>
+                    <button class="linkbtn" type="submit">{t.paper.commentDelete}</button>
+                  </form>
+                ) : null}
+              </li>
+            ))}
+          </ol>
+        )}
+        <form method="post" action={`/papers/${p.id}/comments`} id="comment-form" novalidate style="display:flex;flex-direction:column;gap:12px">
+          <div class="field">
+            <label for="comment-person">{t.share.personLabel}</label>
+            <select id="comment-person" name="person" data-person-select="comment-new-person-field"
+              aria-describedby={props.commentErrors?.person ? 'comment-person-error' : undefined} aria-invalid={props.commentErrors?.person ? 'true' : undefined}>
+              <option value="" selected={!props.commentForm?.person}>{t.share.personChoose}</option>
+              {props.people.map((x) => <option value={String(x.id)} selected={props.commentForm?.person === String(x.id)}>{x.name}</option>)}
+              <option value="new" selected={props.commentForm?.person === 'new'}>{t.share.personAddMe}</option>
+            </select>
+          </div>
+          <div class="field" id="comment-new-person-field">
+            <label for="comment-new-person">{t.share.newPersonLabel}</label>
+            <input id="comment-new-person" type="text" name="new_person" value={props.commentForm?.newPerson ?? ''} maxlength={40} autocomplete="name" />
+          </div>
+          <Err id="comment-person-error" text={props.commentErrors?.person} />
+          <div class="field">
+            <label for="comment-body">{t.paper.commentLabel}</label>
+            <textarea id="comment-body" name="body" maxlength={2000} aria-describedby={`comment-hint${props.commentErrors?.body ? ' comment-body-error' : ''}`}
+              aria-invalid={props.commentErrors?.body ? 'true' : undefined}>{props.commentForm?.body ?? ''}</textarea>
+            <p id="comment-hint" class="hint">{t.paper.commentHint}</p>
+            <Err id="comment-body-error" text={props.commentErrors?.body} />
+          </div>
+          <div class="row"><button class="btn press" type="submit">{t.paper.commentSubmit}</button></div>
+        </form>
+      </section>
 
       <form method="post" action={`/papers/${p.id}/edit`} class="card" id="share-form" novalidate aria-labelledby="edit-heading">
         <h2 id="edit-heading">{t.paper.edit}</h2>

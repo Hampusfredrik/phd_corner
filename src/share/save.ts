@@ -159,3 +159,15 @@ export async function editPaper(db: D1Database, paperId: number, plan: Plan, old
   ]);
   return added + removed.length;
 }
+
+export const COMMENT_MAX = 2000;
+
+/** Adds a comment (creating the person first if the name is new). */
+export async function addComment(db: D1Database, paperId: number, person: Plan['person'], body: string, now = Date.now()): Promise<void> {
+  const count = (await db.prepare('SELECT count(*) AS n FROM people').first<{ n: number }>())?.n ?? 0;
+  const p = personStatements(db, { person, tagIds: [], newTags: [], title: null, note: null }, count);
+  await db.batch([
+    ...p.stmts,
+    db.prepare(`INSERT INTO comments (paper_id, person_id, body, created_at) VALUES (?, ${p.idSql}, ?, ?)`).bind(paperId, ...p.idArgs, body, now),
+  ]);
+}

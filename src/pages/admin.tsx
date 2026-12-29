@@ -159,6 +159,7 @@ export function AdminPage(props: AdminProps) {
 
         <section class="card" id="papers" aria-labelledby="papers-h">
           <h2 id="papers-h" class="display">{a.sections.papers}</h2>
+          <p class="hint">{a.commentsNote}</p>
           {props.papers.map((p) => (
             <details class="item" id={`paper-${p.id}`}>
               <summary>{p.title}</summary>

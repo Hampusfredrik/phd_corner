@@ -73,6 +73,15 @@ export const unpaywall = {
   oa_locations: [],
 };
 
+/**
+ * efetch XML, shaped like NCBI's answers saved in Biopython (Tests/Entrez/pubmed5.xml): a structured
+ * abstract with labels, an inline tag, an entity and copyright text. The abstract text is made up.
+ */
+export const efetchXml = `<?xml version="1.0" ?>
+<!DOCTYPE PubmedArticleSet PUBLIC "-//NLM//DTD PubMedArticle, 1st January 2025//EN" "https://dtd.nlm.nih.gov/ncbi/pubmed/out/pubmed_250101.dtd">
+<PubmedArticleSet><PubmedArticle><MedlineCitation Status="MEDLINE" Owner="NLM"><PMID Version="1">${PMID}</PMID><Article PubModel="Electronic"><Abstract><AbstractText Label="BACKGROUND" NlmCategory="BACKGROUND">Made-up test text with p &lt; 0.05 and H<sub>2</sub>O.</AbstractText><AbstractText Label="METHODS" NlmCategory="METHODS">Second made-up paragraph.</AbstractText><CopyrightInformation>Copyright text that must not appear.</CopyrightInformation></Abstract></Article></MedlineCitation></PubmedArticle></PubmedArticleSet>`;
+export const EFETCH_ABSTRACT = 'BACKGROUND: Made-up test text with p < 0.05 and H2O.\n\nMETHODS: Second made-up paragraph.';
+
 export type Reply = unknown | { status: number } | 'timeout';
 
 export interface ApiMock {
@@ -81,6 +90,7 @@ export interface ApiMock {
   esearch: Reply;
   esummary: Reply;
   unpaywall: Reply;
+  efetch: Reply;
 }
 
 function respond(reply: Reply, signal?: AbortSignal | null): Promise<Response> {
@@ -94,12 +104,13 @@ function respond(reply: Reply, signal?: AbortSignal | null): Promise<Response> {
   if (reply && typeof reply === 'object' && 'status' in reply && Object.keys(reply).length === 1) {
     return Promise.resolve(new Response('not found', { status: (reply as { status: number }).status }));
   }
+  if (typeof reply === 'string') return Promise.resolve(new Response(reply, { headers: { 'Content-Type': 'text/xml' } }));
   return Promise.resolve(Response.json(reply));
 }
 
 /** Replaces fetch for external hosts. Set the replies per test; `calls` records the URLs asked for. */
 export function mockApis(overrides: Partial<ApiMock> = {}): ApiMock {
-  const mock: ApiMock = { calls: [], crossref: crossrefWork, esearch: esearchHit, esummary, unpaywall, ...overrides };
+  const mock: ApiMock = { calls: [], crossref: crossrefWork, esearch: esearchHit, esummary, unpaywall, efetch: efetchXml, ...overrides };
   const real = globalThis.fetch;
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
@@ -107,6 +118,7 @@ export function mockApis(overrides: Partial<ApiMock> = {}): ApiMock {
     if (url.startsWith('https://api.crossref.org/')) return mock.calls.push(url), respond(mock.crossref, signal);
     if (url.includes('/entrez/eutils/esearch')) return mock.calls.push(url), respond(mock.esearch, signal);
     if (url.includes('/entrez/eutils/esummary')) return mock.calls.push(url), respond(mock.esummary, signal);
+    if (url.includes('/entrez/eutils/efetch')) return mock.calls.push(url), respond(mock.efetch, signal);
     if (url.startsWith('https://api.unpaywall.org/')) return mock.calls.push(url), respond(mock.unpaywall, signal);
     return real(input, init);
   });

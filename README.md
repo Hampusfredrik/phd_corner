@@ -121,6 +121,11 @@ again after deploying (phase 5). What protects the site most:
   per-IP limit as logins. To change the address, replace the FEED_TOKEN secret.
 - **Paper page** (`/papers/<id>`): details, abstract, export, and editing of tags and note by anyone in
   the group. Every change is written to the `edits` table and shown as the paper's history.
+- **Comments** on the paper page (table `comments`): pick your name as when sharing, up to 2000
+  characters. The feed card shows the number of comments. Only the admin can delete a comment (the
+  button shows on the paper page while logged in as admin). Comments are not in the RSS feed.
+- **Abstracts** come from Crossref, or, when Crossref has none, from PubMed's efetch (MEDLINE XML).
+  Papers shared earlier without an abstract get a "Look up details again" button on their page.
 - **Admin** (`/admin`, admin password): rename, merge and recolour tags (colours only from the tested
   palette); rename and merge people; edit or delete papers (edits are logged as "Admin"); make a new
   invite link. A new invite link is stored in the `settings` table and replaces the INVITE_TOKEN
@@ -144,7 +149,8 @@ again after deploying (phase 5). What protects the site most:
 
 Every request to these services carries the `CONTACT_EMAIL` address (Crossref's `mailto`, NCBI's
 `email` and `tool`, Unpaywall's `email`), as they ask. Without `CONTACT_EMAIL` no lookups are made.
-Each share makes at most four requests, and answers are cached: found records for 30 days,
+Each share makes at most five requests (the fifth, PubMed efetch, only when Crossref has no abstract),
+and answers are cached: found records for 30 days,
 "not found" for one day (PubMed often adds papers some weeks after they appear).
 
 ## Tests

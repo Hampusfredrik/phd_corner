@@ -330,6 +330,7 @@ function Card(props: { paper: FeedPaper }) {
         {p.pmid ? <a class="lp press" href={`https://pubmed.ncbi.nlm.nih.gov/${p.pmid}/`} target="_blank" rel="noopener noreferrer">{t.paper.pubmed} ↗</a> : null}
         {p.doi ? <a class="lp press" href={`https://doi.org/${p.doi}`} target="_blank" rel="noopener noreferrer">{t.paper.publisher} ↗</a> : null}
         {p.oa_url ? <a class="lp pdf press" href={p.oa_url} target="_blank" rel="noopener noreferrer">{p.oa_is_pdf ? t.paper.freeFullTextDownload : t.paper.freeFullText} ↗</a> : null}
+        {p.comments ? <a class="lp press" href={`/papers/${p.id}#comments`}>{t.paper.commentCount(p.comments)}</a> : null}
         {missing ? (
           <form method="post" action={`/papers/${p.id}/lookup`}><button class="again" type="submit">{t.paper.lookupAgain}</button></form>
         ) : null}

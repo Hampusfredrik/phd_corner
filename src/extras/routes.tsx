@@ -1,9 +1,11 @@
 import type { Context, Hono } from 'hono';
 import type { AppEnv } from '../env.ts';
 import { t } from '../strings.ts';
-import { allPapers, getPaper, listPeople, listTags, paperHistory, type Paper } from '../db/queries.ts';
+import { allPapers, getPaper, listPeople, listTags, paperComments, paperHistory, type Paper } from '../db/queries.ts';
+import { getCookie } from 'hono/cookie';
+import { COOKIE_NAMES, verifySessionValue } from '../auth/session.ts';
 import { checkForm, readForm, type CheckOptions, type FormBody, type ShareForm } from '../share/form.ts';
-import { editPaper } from '../share/save.ts';
+import { COMMENT_MAX, addComment, editPaper } from '../share/save.ts';
 import { PaperPage } from '../pages/share.tsx';
 import { matchesQuery, searchText } from '../lib/search.ts';
 import { toBibtex, toRis, toRss } from './export.ts';
@@ -48,13 +50,30 @@ function today(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-async function paperPage(c: Context<AppEnv>, paper: Paper, extra: { form?: ShareForm; errors?: Record<string, string>; suggestions?: Parameters<typeof PaperPage>[0]['suggestions']; flash?: string; me?: number } = {}, status: 200 | 422 = 200) {
-  const [people, tags, history] = await Promise.all([listPeople(c.env.DB), listTags(c.env.DB), paperHistory(c.env.DB, paper.id)]);
+type PageProps = Parameters<typeof PaperPage>[0];
+
+async function paperPage(
+  c: Context<AppEnv>,
+  paper: Paper,
+  extra: { form?: ShareForm; errors?: Record<string, string>; suggestions?: PageProps['suggestions']; flash?: string; me?: number; commentForm?: PageProps['commentForm']; commentErrors?: PageProps['commentErrors'] } = {},
+  status: 200 | 422 = 200,
+) {
+  const [people, tags, history, comments, isAdmin] = await Promise.all([
+    listPeople(c.env.DB),
+    listTags(c.env.DB),
+    paperHistory(c.env.DB, paper.id),
+    paperComments(c.env.DB, paper.id),
+    verifySessionValue(c.env, 'admin', getCookie(c, COOKIE_NAMES.admin)),
+  ]);
   const form: ShareForm = extra.form ?? {
     doi: null, pmid: null, title: '', person: '', newPerson: '',
     tagIds: paper.tags.map((x) => x.id), newNames: { topic: '', method: '', type: '' }, confirmed: [], note: paper.note ?? '',
   };
-  return c.html(<PaperPage paper={paper} history={history} form={form} people={people} tags={tags} errors={extra.errors} suggestions={extra.suggestions} flash={extra.flash} me={extra.me} />, status);
+  return c.html(
+    <PaperPage paper={paper} history={history} form={form} people={people} tags={tags} errors={extra.errors} suggestions={extra.suggestions}
+      flash={extra.flash} me={extra.me} comments={comments} commentForm={extra.commentForm} commentErrors={extra.commentErrors} isAdmin={isAdmin} />,
+    status,
+  );
 }
 
 export function extrasRoutes(app: Hono<AppEnv>): void {
@@ -65,7 +84,13 @@ export function extrasRoutes(app: Hono<AppEnv>): void {
     if (!paper) return c.text(t.errors.notFound, 404);
     const updated = c.req.query('updated');
     const me = Number(c.req.query('me'));
-    const flash = updated === undefined ? undefined : updated === '0' ? t.share.nothingChanged : t.share.updated;
+    const looked = c.req.query('looked');
+    const flash =
+      c.req.query('commented') !== undefined ? t.paper.commentPosted
+      : c.req.query('commentDeleted') !== undefined ? t.paper.commentDeleted
+      : looked !== undefined ? t.paper.lookedUp(Number(looked))
+      : updated === undefined ? undefined
+      : updated === '0' ? t.share.nothingChanged : t.share.updated;
     return paperPage(c, paper, { flash, me: Number.isInteger(me) && me > 0 ? me : undefined });
   });
 
@@ -82,6 +107,31 @@ export function extrasRoutes(app: Hono<AppEnv>): void {
       ? checked.plan.person.id
       : (await listPeople(c.env.DB)).find((p) => p.name === (checked.plan.person as { newName: string }).newName)?.id;
     return c.redirect(`/papers/${paper.id}?updated=${changes}${who ? `&me=${who}` : ''}`, 303);
+  });
+
+  app.post('/papers/:id/comments', async (c) => {
+    const id = paperId(c);
+    const paper = id ? await getPaper(c.env.DB, id) : null;
+    if (!paper) return c.text(t.errors.notFound, 404);
+    const parsed = (await c.req.parseBody({ all: true })) as FormBody;
+    const form = readForm(parsed);
+    const raw = Array.isArray(parsed.body) ? parsed.body[0] : parsed.body;
+    const body = (typeof raw === 'string' ? raw : '').replace(/\r\n?/g, '\n').trim();
+    const people = await listPeople(c.env.DB);
+    // checkForm with no tags checks only the name.
+    const checked = checkForm({ ...form, tagIds: [], newNames: { topic: '', method: '', type: '' }, note: '' }, { people, tags: [], requireTopic: false, requireTitle: false, messages });
+    const errors: { person?: string; body?: string } = {};
+    if (!checked.ok && checked.errors.person) errors.person = checked.errors.person;
+    if (!body) errors.body = t.paper.commentEmpty;
+    else if (body.length > COMMENT_MAX) errors.body = t.paper.commentTooLong;
+    if (!checked.ok || errors.person || errors.body) {
+      return paperPage(c, paper, { commentForm: { person: form.person, newPerson: form.newPerson, body }, commentErrors: errors }, 422);
+    }
+    await addComment(c.env.DB, paper.id, checked.plan.person, body);
+    const who = 'id' in checked.plan.person
+      ? checked.plan.person.id
+      : (await listPeople(c.env.DB)).find((p) => p.name === (checked.plan.person as { newName: string }).newName)?.id;
+    return c.redirect(`/papers/${paper.id}?commented=1${who ? `&me=${who}` : ''}#comments`, 303);
   });
 
   // --- Export --------------------------------------------------------------------------------

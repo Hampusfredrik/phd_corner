@@ -138,6 +138,7 @@ export function adminRoutes(app: Hono<AppEnv>): void {
       db.prepare('INSERT OR IGNORE INTO reads (paper_id, person_id, created_at) SELECT paper_id, ?, created_at FROM reads WHERE person_id = ?').bind(to.id, from.id),
       db.prepare('UPDATE papers SET added_by = ? WHERE added_by = ?').bind(to.id, from.id),
       db.prepare('UPDATE edits SET person_id = ? WHERE person_id = ?').bind(to.id, from.id),
+      db.prepare('UPDATE comments SET person_id = ? WHERE person_id = ?').bind(to.id, from.id),
       // The person's remaining read marks go with it (ON DELETE CASCADE).
       db.prepare('DELETE FROM people WHERE id = ?').bind(from.id),
     ]);
@@ -186,6 +187,14 @@ export function adminRoutes(app: Hono<AppEnv>): void {
     // Tags links, read marks and history go with it (ON DELETE CASCADE).
     await c.env.DB.prepare('DELETE FROM papers WHERE id = ?').bind(id).run();
     return back(c, 'papers', { done: 'deleted' });
+  });
+
+  // --- Comments ----------------------------------------------------------------------------------
+  app.post('/admin/comments/:id/delete', async (c) => {
+    const id = idParam(c);
+    const row = id ? await c.env.DB.prepare('DELETE FROM comments WHERE id = ? RETURNING paper_id').bind(id).first<{ paper_id: number }>() : null;
+    if (!row) return c.text(t.errors.notFound, 404);
+    return c.redirect(`/papers/${row.paper_id}?commentDeleted=1#comments`, 303);
   });
 
   // --- Invite link -----------------------------------------------------------------------------

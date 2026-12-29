@@ -1,6 +1,6 @@
 import { cached, writeCache } from './cache.ts';
 import { fetchCrossref, type CrossrefWork } from './crossref.ts';
-import { fetchSummary, findByDoi, type PubmedSummary } from './pubmed.ts';
+import { fetchAbstract, fetchSummary, findByDoi, type PubmedSummary } from './pubmed.ts';
 import { fetchUnpaywall, type OpenAccess } from './unpaywall.ts';
 import { emptyReference, type LookupResult, type Reference, type Source } from './types.ts';
 
@@ -11,6 +11,7 @@ export type Identifier = { doi: string } | { pmid: string };
  * From a DOI: Crossref, PubMed (esearch + esummary) and Unpaywall run at the same time.
  * From a PMID: PubMed first (for the DOI), then Crossref and Unpaywall at the same time.
  * Metadata comes from Crossref when it has the DOI, otherwise from PubMed.
+ * The abstract comes from Crossref, or else from PubMed's efetch (one more request, only then).
  */
 export async function lookupReference(db: D1Database, contact: string, id: Identifier, opts: { offline?: boolean } = {}): Promise<LookupResult> {
   const failed: Source[] = [];
@@ -57,6 +58,14 @@ export async function lookupReference(db: D1Database, contact: string, id: Ident
     if (pubmed && !opts.offline) await writeCache(db, `pubmed:${pubmed.pmid}`, pubmed);
   }
 
+  const pmid = pubmed?.pmid ?? ('pmid' in id ? id.pmid : null);
+  let pubmedAbstract: string | null = null;
+  if (!crossref?.abstract && pmid && pubmed) {
+    const a = await cached<string>(db, `pubmed-abstract:${pmid}`, net(() => fetchAbstract(pmid, contact)));
+    if (a.failed && !opts.offline && !failed.includes('pubmed')) failed.push('pubmed');
+    pubmedAbstract = a.value;
+  }
+
   const ref: Reference = emptyReference();
   ref.doi = doi;
   ref.pmid = pubmed?.pmid ?? ('pmid' in id ? id.pmid : null);
@@ -65,7 +74,7 @@ export async function lookupReference(db: D1Database, contact: string, id: Ident
   ref.authors = crossref?.authors.length ? crossref.authors : (pubmed?.authors ?? []);
   ref.journal = crossref?.journal ?? pubmed?.journal ?? null;
   ref.year = crossref?.year ?? pubmed?.year ?? null;
-  ref.abstract = crossref?.abstract ?? null;
+  ref.abstract = crossref?.abstract ?? pubmedAbstract ?? null;
   ref.oaUrl = oa?.url ?? null;
   ref.oaIsPdf = Boolean(oa?.url && oa.isPdf);
   // A PMID nobody could confirm is still kept, so the paper can be saved and looked up again later.

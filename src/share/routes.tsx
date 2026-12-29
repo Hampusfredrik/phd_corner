@@ -140,6 +140,7 @@ export function shareRoutes(app: Hono<AppEnv>): void {
     if (!contact) return home(c, { error: t.share.noContact }, 400);
     const { ref } = await lookupReference(c.env.DB, contact, paper.doi ? { doi: paper.doi } : { pmid: paper.pmid! });
     const changed = await fillMissing(c.env.DB, paper.id, paper, ref);
-    return c.redirect(`/?looked=${changed.length}#paper-${paper.id}`, 303);
+    const fromPaperPage = (await c.req.parseBody()).back === 'paper';
+    return c.redirect(fromPaperPage ? `/papers/${paper.id}?looked=${changed.length}` : `/?looked=${changed.length}#paper-${paper.id}`, 303);
   });
 }
