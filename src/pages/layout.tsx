@@ -13,6 +13,8 @@ export function Layout(props: { title: string; css?: string; children: Child }) 
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <meta name="robots" content="noindex, nofollow, noarchive" />
         <title>{props.title}</title>
+        {/* Applies the saved light/dark choice before the page is drawn, so it does not flash. */}
+        <script src="/theme.js"></script>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="" />
         <link rel="stylesheet" href={FONTS_HREF} />

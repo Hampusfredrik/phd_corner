@@ -96,7 +96,18 @@ export async function getPaper(db: D1Database, id: number): Promise<Paper | null
   return row ? ((await withTags(db, [row]))[0] ?? null) : null;
 }
 
-export async function recentPapers(db: D1Database, limit = 50): Promise<Paper[]> {
-  const { results } = await db.prepare(`${PAPER_SELECT} ORDER BY p.added_at DESC, p.id DESC LIMIT ?`).bind(limit).all<PaperRow>();
-  return withTags(db, results);
+export interface FeedPaper extends Paper {
+  readers: number[];
+}
+
+/** Every paper, newest first, with the ids of the people who marked it as read. */
+export async function feedPapers(db: D1Database): Promise<FeedPaper[]> {
+  const { results } = await db
+    .prepare(`${PAPER_SELECT} ORDER BY p.added_at DESC, p.id DESC`)
+    .all<PaperRow>();
+  const papers = await withTags(db, results);
+  const reads = await db.prepare('SELECT paper_id, person_id FROM reads').all<{ paper_id: number; person_id: number }>();
+  const byPaper = new Map<number, number[]>();
+  for (const r of reads.results) byPaper.set(r.paper_id, [...(byPaper.get(r.paper_id) ?? []), r.person_id]);
+  return papers.map((p) => ({ ...p, readers: byPaper.get(p.id) ?? [] }));
 }

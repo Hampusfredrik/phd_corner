@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { tokens } from '../src/design/tokens.ts';
 import { TAG_PALETTE } from '../src/design/palette.ts';
+import { BLOB_OPACITY } from '../src/pages/feed.tsx';
 
 /** WCAG 2 contrast ratio (relative luminance per WCAG 2.x, sRGB). */
 function luminance(hex: string): number {
@@ -42,4 +43,25 @@ describe('contrast', () => {
   it('palette colours are all different', () => {
     expect(new Set(TAG_PALETTE.map((p) => p.light.toUpperCase())).size).toBe(TAG_PALETTE.length);
   });
+
+  it.each([
+    ['light', 'blob1', BLOB_OPACITY.light.b1], ['light', 'blob2', BLOB_OPACITY.light.b2], ['light', 'blob3', BLOB_OPACITY.light.b3],
+    ['dark', 'blob1', BLOB_OPACITY.dark], ['dark', 'blob2', BLOB_OPACITY.dark], ['dark', 'blob3', BLOB_OPACITY.dark],
+  ] as const)('%s: text on top of %s at opacity %s reaches 4.5:1', (theme, blob, opacity) => {
+    const c = tokens[theme];
+    const bg = mix(c[blob], c.hero, opacity);
+    expect(contrast(c.muted, bg), 'muted').toBeGreaterThanOrEqual(4.5);
+    expect(contrast(c.ink, bg), 'ink').toBeGreaterThanOrEqual(4.5);
+  });
+
+  it.each(['light', 'dark'] as const)('%s: the filter counts (ink at 75%% opacity) reach 4.5:1', (theme) => {
+    const c = tokens[theme];
+    expect(contrast(mix(c.ink, c.bg, 0.75), c.bg)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(mix(c.ink, c.card, 0.75), c.card)).toBeGreaterThanOrEqual(4.5);
+  });
 });
+
+/** a over b, both "#RRGGBB", at opacity a. */
+function mix(fg: string, bg: string, a: number): string {
+  return '#' + [1, 3, 5].map((i) => Math.round(a * parseInt(fg.slice(i, i + 2), 16) + (1 - a) * parseInt(bg.slice(i, i + 2), 16)).toString(16).padStart(2, '0')).join('');
+}

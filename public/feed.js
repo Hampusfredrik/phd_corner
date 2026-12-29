@@ -1,0 +1,207 @@
+// The feed's behaviour: theme toggle, "Posting as", tag filters, "new since your last visit",
+// relative times and the "Read it" toggle. Interface text comes from the page (src/strings.ts).
+(function () {
+  'use strict';
+  var cfgEl = document.getElementById('pc-config');
+  var cfg = cfgEl ? JSON.parse(cfgEl.textContent || '{}') : {};
+  var S = cfg.strings || {};
+  var people = cfg.people || [];
+  var $ = function (id) { return document.getElementById(id); };
+  var cards = Array.prototype.slice.call(document.querySelectorAll('article.card'));
+
+  function store(key, value) { try { if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, value); } catch (e) {} }
+  function load(key) { try { return localStorage.getItem(key); } catch (e) { return null; } }
+  function plural(forms, n) { return (n === 1 ? forms.one : forms.other).replace('{n}', String(n)); }
+  function say(text) { var live = $('live'); if (live) { live.textContent = ''; setTimeout(function () { live.textContent = text; }, 30); } }
+
+  // --- Theme -------------------------------------------------------------------------------
+  var root = document.documentElement;
+  var themeBtn = $('theme-toggle');
+  function isDark() {
+    var set = root.getAttribute('data-theme');
+    if (set) return set === 'dark';
+    return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+  }
+  function syncTheme() { if (themeBtn) themeBtn.setAttribute('aria-pressed', isDark() ? 'true' : 'false'); }
+  if (themeBtn) {
+    themeBtn.addEventListener('click', function () {
+      var next = isDark() ? 'light' : 'dark';
+      root.setAttribute('data-theme', next);
+      store('pc_theme', next);
+      syncTheme();
+    });
+    syncTheme();
+  }
+
+  // --- Posting as --------------------------------------------------------------------------
+  var ME_KEY = 'pc_person';
+  if (cfg.me) store(ME_KEY, String(cfg.me));
+  function personById(id) { for (var i = 0; i < people.length; i++) if (String(people[i].id) === String(id)) return people[i]; return null; }
+  function me() { var p = personById(load(ME_KEY)); return p; }
+  var meBox = $('me'), meShow = $('me-show'), meName = $('me-name'), meChange = $('me-change'), meChoose = $('me-choose');
+  var panel = $('me-panel'), meSelect = $('me-select'), meNewField = $('me-new-field'), meNew = $('me-new');
+  function renderMe() {
+    if (!meBox) return;
+    meBox.hidden = false;
+    var p = me();
+    meShow.hidden = !p;
+    meChoose.hidden = !!p;
+    if (p) meName.textContent = p.name;
+    if (meSelect) meSelect.value = p ? String(p.id) : '';
+    if (meNewField) meNewField.hidden = !meSelect || meSelect.value !== 'new';
+  }
+  function openPanel(open) {
+    panel.hidden = !open;
+    meChange.setAttribute('aria-expanded', open ? 'true' : 'false');
+    meChoose.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (open) meSelect.focus();
+  }
+  if (meBox) {
+    renderMe();
+    meChange.addEventListener('click', function () { openPanel(panel.hidden); });
+    meChoose.addEventListener('click', function () { openPanel(panel.hidden); });
+    meSelect.addEventListener('change', function () { meNewField.hidden = meSelect.value !== 'new'; if (!meNewField.hidden) meNew.focus(); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !panel.hidden) { openPanel(false); (me() ? meChange : meChoose).focus(); } });
+    panel.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var v = meSelect.value;
+      if (v && v !== 'new') { store(ME_KEY, v); renderMe(); openPanel(false); syncReads(); meChange.focus(); return; }
+      if (v === 'new' && meNew.value.trim()) {
+        fetch('/api/people', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: meNew.value }) })
+          .then(function (r) { if (!r.ok) throw new Error(); return r.json(); })
+          .then(function (p) {
+            if (!personById(p.id)) {
+              people.push(p);
+              var opt = document.createElement('option');
+              opt.value = String(p.id); opt.textContent = p.name;
+              meSelect.insertBefore(opt, meSelect.lastElementChild);
+            }
+            store(ME_KEY, String(p.id)); meNew.value = ''; renderMe(); openPanel(false); syncReads(); meChange.focus();
+          })
+          .catch(function () { say(S.nameFailed); });
+      }
+    });
+  }
+
+  // --- Relative times ----------------------------------------------------------------------
+  var rtf = window.Intl && Intl.RelativeTimeFormat ? new Intl.RelativeTimeFormat('en', { numeric: 'auto' }) : null;
+  function relative(ms) {
+    var diff = (ms - Date.now()) / 1000, abs = Math.abs(diff);
+    var units = [[60, 'second', 1], [3600, 'minute', 60], [86400, 'hour', 3600], [604800, 'day', 86400], [2629800, 'week', 604800], [31557600, 'month', 2629800], [Infinity, 'year', 31557600]];
+    for (var i = 0; i < units.length; i++) {
+      if (abs < units[i][0]) {
+        var text = rtf.format(Math.round(diff / units[i][2]), units[i][1]);
+        return text.charAt(0).toUpperCase() + text.slice(1);
+      }
+    }
+  }
+  if (rtf) {
+    Array.prototype.forEach.call(document.querySelectorAll('time[data-ms]'), function (el) {
+      el.setAttribute('title', el.textContent);
+      el.textContent = relative(Number(el.getAttribute('data-ms')));
+    });
+  }
+
+  // --- New since your last visit -----------------------------------------------------------
+  // The previous visit is kept for the whole browser session, so reloading does not clear "New".
+  var prev = null;
+  try {
+    prev = sessionStorage.getItem('pc_prev_visit');
+    if (prev === null) {
+      prev = load('pc_last_visit') || '';
+      sessionStorage.setItem('pc_prev_visit', prev);
+    }
+  } catch (e) { prev = load('pc_last_visit') || ''; }
+  store('pc_last_visit', String(Date.now()));
+  var since = prev ? Number(prev) : 0;
+  var newCount = 0;
+  cards.forEach(function (c) {
+    var isNew = since > 0 && Number(c.getAttribute('data-added')) > since;
+    c.setAttribute('data-new', isNew ? '1' : '0');
+    c.querySelector('.newpill').hidden = !isNew;
+    if (isNew) newCount++;
+  });
+  var kicker = $('kicker');
+  if (kicker && newCount > 0) kicker.textContent = kicker.textContent + ' \u00B7 ' + plural(S.newSince, newCount);
+
+  // --- Filters -----------------------------------------------------------------------------
+  var filters = Array.prototype.slice.call(document.querySelectorAll('button.filter'));
+  var heading = $('feed-heading'), countEl = $('feed-count'), emptyEl = $('empty-filter');
+  var divider = $('new-divider'), dividerText = $('new-divider-text');
+  function applyFilter(tag) {
+    var shown = 0, shownNew = 0, firstNew = null;
+    cards.forEach(function (c) {
+      var tags = (c.getAttribute('data-tags') || '').split(',');
+      var show = tag === 'all' || tags.indexOf(tag) !== -1;
+      c.hidden = !show;
+      if (show) { shown++; if (c.getAttribute('data-new') === '1') { shownNew++; if (!firstNew) firstNew = c; } }
+    });
+    var name = S.allPapers;
+    filters.forEach(function (b) {
+      var on = b.getAttribute('data-tag') === tag;
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      if (on && tag !== 'all') name = b.getAttribute('data-name');
+    });
+    heading.textContent = name;
+    countEl.textContent = plural(S.count, shown);
+    if (emptyEl) emptyEl.hidden = !(cards.length > 0 && shown === 0);
+    if (divider) {
+      divider.hidden = shownNew === 0;
+      if (firstNew) { dividerText.textContent = plural(S.divider, shownNew); firstNew.parentNode.insertBefore(divider, firstNew); }
+    }
+    try {
+      var url = new URL(location.href);
+      if (tag === 'all') url.searchParams.delete('tag'); else url.searchParams.set('tag', tag);
+      ['saved', 'updated', 'me', 'looked'].forEach(function (k) { url.searchParams.delete(k); });
+      history.replaceState(null, '', url.pathname + url.search + url.hash);
+    } catch (e) {}
+  }
+  filters.forEach(function (b) { b.addEventListener('click', function () { applyFilter(b.getAttribute('data-tag')); }); });
+  var startTag = new URLSearchParams(location.search).get('tag');
+  var known = filters.some(function (b) { return b.getAttribute('data-tag') === startTag; });
+  applyFilter(known ? startTag : 'all');
+
+  // --- Read it -----------------------------------------------------------------------------
+  var CHECK = '<svg aria-hidden="true" class="check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>';
+  function setRead(btn, read, count, animate) {
+    btn.setAttribute('aria-pressed', read ? 'true' : 'false');
+    var tick = btn.querySelector('.tick');
+    tick.innerHTML = read ? CHECK : '';
+    if (read && !animate) tick.firstChild.setAttribute('class', 'check static');
+    btn.querySelector('.rc').textContent = String(count);
+    btn.querySelector('.rcl').textContent = ', ' + plural(S.readCount, count);
+  }
+  function readers(card) { return (card.getAttribute('data-readers') || '').split(',').filter(Boolean); }
+  function syncReads() {
+    var p = me();
+    cards.forEach(function (c) {
+      var r = readers(c);
+      setRead(c.querySelector('button.read'), !!p && r.indexOf(String(p.id)) !== -1, r.length, false);
+    });
+  }
+  syncReads();
+  cards.forEach(function (c) {
+    var btn = c.querySelector('button.read');
+    btn.addEventListener('click', function () {
+      var p = me();
+      if (!p) { say(S.needName); if (meBox) { openPanel(true); } return; }
+      var want = btn.getAttribute('aria-pressed') !== 'true';
+      var before = readers(c);
+      var after = before.filter(function (id) { return id !== String(p.id); });
+      if (want) after.push(String(p.id));
+      setRead(btn, want, after.length, true);
+      btn.disabled = true;
+      fetch('/api/papers/' + c.getAttribute('data-id') + '/read', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ person: p.id, read: want }),
+      })
+        .then(function (r) { if (!r.ok) throw new Error(); return r.json(); })
+        .then(function (res) {
+          c.setAttribute('data-readers', after.join(','));
+          btn.querySelector('.rc').textContent = String(res.count);
+          btn.querySelector('.rcl').textContent = ', ' + plural(S.readCount, res.count);
+        })
+        .catch(function () { setRead(btn, !want, before.length, false); say(S.readFailed); })
+        .then(function () { btn.disabled = false; btn.focus(); });
+    });
+  });
+})();

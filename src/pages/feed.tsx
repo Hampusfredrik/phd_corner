@@ -1,0 +1,305 @@
+import { raw } from 'hono/html';
+import { Layout } from './layout.tsx';
+import { t } from '../strings.ts';
+import { TAG_KINDS, type FeedPaper, type Person, type Tag } from '../db/queries.ts';
+import { authorLine } from '../lookup/types.ts';
+
+/** ISO 8601 week number (weeks start on Monday; week 1 holds the year's first Thursday). */
+export function isoWeek(ms: number): number {
+  const d = new Date(ms);
+  const day = (d.getUTCDay() + 6) % 7; // Monday = 0
+  const thursday = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - day + 3);
+  const firstThursday = new Date(thursday);
+  const jan4 = Date.UTC(firstThursday.getUTCFullYear(), 0, 4);
+  const jan4Day = (new Date(jan4).getUTCDay() + 6) % 7;
+  const week1Thursday = jan4 - jan4Day * 86400000 + 3 * 86400000;
+  return 1 + Math.round((thursday - week1Thursday) / (7 * 86400000));
+}
+
+function formatDate(ms: number): string {
+  return new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+}
+
+function tagStyle(tag: Pick<Tag, 'colour_light' | 'colour_dark'>): string | undefined {
+  return tag.colour_light ? `--cl:${tag.colour_light};--cd:${tag.colour_dark ?? tag.colour_light}` : undefined;
+}
+
+/** Opacity of the hero shapes, per theme. Checked by test/contrast.test.ts. */
+export const BLOB_OPACITY = { light: { b1: 0.25, b2: 0.38, b3: 0.42 }, dark: 0.2 } as const;
+
+const css = `
+.tc{--c:var(--cl)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .tc{--c:var(--cd)}}
+:root[data-theme=dark] .tc{--c:var(--cd)}
+a:hover{opacity:.85}
+.grow{flex:1}
+.sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.check path{stroke-dasharray:24;stroke-dashoffset:24;animation:draw .45s ease forwards}
+.check.static path{animation:none;stroke-dashoffset:0}
+@keyframes draw{to{stroke-dashoffset:0}}
+@media (prefers-reduced-motion:reduce){.check path{animation:none;stroke-dashoffset:0}}
+
+.hero{position:relative;overflow:hidden;background:var(--hero)}
+.blob{position:absolute}
+.b1{width:420px;height:380px;border-radius:42% 58% 63% 37%/41% 44% 56% 59%;right:-80px;top:-90px;opacity:${BLOB_OPACITY.light.b1};background:var(--blob1)}
+.b2{width:300px;height:280px;right:300px;top:150px;opacity:${BLOB_OPACITY.light.b2};border-radius:63% 37% 38% 62%/55% 61% 39% 45%;background:var(--blob2)}
+.b3{width:220px;height:200px;left:-60px;bottom:10px;opacity:${BLOB_OPACITY.light.b3};border-radius:55% 45% 40% 60%/48% 58% 42% 52%;background:var(--blob3)}
+/* Shape opacity: lower than in the A5 file, so small text on top of a shape still reaches 4.5:1
+   (computed for every shape and theme; see test/contrast.test.ts). */
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .blob{opacity:${BLOB_OPACITY.dark}}}
+:root[data-theme=dark] .blob{opacity:${BLOB_OPACITY.dark}}
+.hero-in{position:relative;max-width:1280px;margin:0 auto;padding:22px 32px 100px;display:flex;flex-direction:column;gap:42px}
+.topbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.logo{font-family:'Bricolage Grotesque',sans-serif;font-variation-settings:'wght' 750;font-size:21px;letter-spacing:-0.02em}
+.iconbtn{width:44px;height:44px;border:1px solid var(--line);border-radius:999px;display:flex;align-items:center;justify-content:center;color:inherit;background:var(--card);flex:none}
+.me{position:relative;font-size:14px;color:var(--muted)}
+.me strong{color:var(--ink);font-weight:600}
+.linkbtn{background:none;border:0;padding:0 4px;min-height:44px;font-weight:600;text-decoration:underline;color:var(--ink)}
+.softbtn{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:0 16px;min-height:44px;font-weight:600;font-size:14px}
+.me-panel{position:absolute;right:0;top:calc(100% + 6px);z-index:5;width:min(300px,86vw);background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:20px;padding:16px;display:flex;flex-direction:column;gap:10px;box-shadow:0 18px 40px -20px rgba(20,48,74,.6)}
+.me-panel label{font-weight:600;font-size:13px}
+.me-panel select,.me-panel input{font:inherit;color:var(--ink);background:var(--card);border:1.5px solid var(--line);border-radius:12px;padding:8px 10px;min-height:44px;width:100%}
+.hero-main{display:flex;flex-wrap:wrap;gap:36px;align-items:flex-end}
+.hero-text{flex:3 1 520px;min-width:0;display:flex;flex-direction:column;gap:16px}
+.kicker{font-size:13px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.hero h1{margin:0;font-family:'Bricolage Grotesque',sans-serif;font-variation-settings:'wght' 780;font-size:clamp(46px,9vw,84px);line-height:.98;letter-spacing:-0.035em}
+.hero h1 span{font-variation-settings:'wght' 320}
+.intro{margin:0;font-size:17px;line-height:1.5;max-width:520px;color:var(--muted)}
+.share{flex:2 1 340px;min-width:0;display:flex;flex-direction:column;gap:8px}
+.share label{font-size:13px;font-weight:600}
+.share-row{display:flex;gap:6px;border-radius:20px;padding:6px;box-shadow:0 18px 40px -26px rgba(20,48,74,.6);background:var(--card)}
+.share-row:focus-within{outline:3px solid var(--accent);outline-offset:2px}
+.share-row input{flex:1;min-width:0;border:0;outline:none;padding:0 12px;height:46px;font:inherit;font-size:15px;background:transparent;color:inherit}
+.share-row button{border:0;border-radius:15px;padding:0 20px;font-size:14px;font-weight:600;color:var(--onAccent);background:var(--accent);min-height:44px}
+.share-error{margin:0;font-size:14px;font-weight:600;background:var(--card);border-radius:12px;padding:10px 12px}
+.wave{position:absolute;left:0;bottom:-1px;width:100%;height:70px;display:block}
+
+.content{max-width:1280px;margin:0 auto;padding:10px 32px 64px;display:flex;flex-direction:column;gap:34px}
+.flash{margin:0;border-radius:16px 16px 16px 4px;background:var(--card);padding:12px 16px;font-weight:500}
+.layout{display:flex;flex-wrap:wrap;gap:32px;align-items:flex-start}
+.filters{flex:1 1 220px;max-width:260px;display:flex;flex-direction:column;gap:20px}
+.fgroup{display:flex;flex-direction:column;gap:2px}
+.ftitle{font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;padding:0 14px 6px;color:var(--muted)}
+.filter{width:100%;display:flex;align-items:center;gap:10px;text-align:left;border:0;border-radius:999px;padding:10px 14px;min-height:44px;font-size:14px;color:var(--ink);background:transparent;font-weight:500}
+.filter[aria-pressed=true]{background:var(--card);font-weight:600;box-shadow:0 10px 24px -18px rgba(20,48,74,.6)}
+.filter .n{margin-left:auto;font-size:13px;opacity:.75}
+.mark{width:11px;height:11px;flex:none;border-radius:999px}
+.mark.topic{background:var(--c)}
+.mark.method{box-sizing:border-box;border:2.5px solid var(--c)}
+.mark.type{border-radius:4px;background:var(--line)}
+.feed{flex:999 1 560px;min-width:0;display:flex;flex-direction:column;gap:18px}
+.feedhead{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.feedhead h2{margin:0;font-family:'Bricolage Grotesque',sans-serif;font-variation-settings:'wght' 750;font-size:34px;letter-spacing:-0.025em}
+.feedhead span{font-size:14px;color:var(--muted)}
+.divider{display:flex;align-items:center;gap:12px;font-size:13px;font-weight:600;color:var(--ink)}
+.divider::before,.divider::after{content:'';flex:1;border-top:2px solid var(--accent)}
+.live:empty{display:none}
+.live{margin:0;border-radius:16px 16px 16px 4px;background:var(--card);padding:12px 16px;font-weight:500}
+.card{border-radius:28px 28px 28px 8px;padding:22px 24px;display:flex;flex-direction:column;gap:11px;background:var(--card)}
+.row1{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.tpill{font-size:12px;font-weight:600;border-radius:999px;padding:5px 12px;background:var(--c);color:var(--onTopic)}
+.who{font-size:13px;color:var(--muted)}
+.who strong{font-weight:600;color:var(--ink)}
+.newpill{margin-left:auto;font-size:12px;font-weight:600;border-radius:999px;padding:4px 11px;color:var(--onAccent);background:var(--accent)}
+.card h3{margin:0;font-family:'Bricolage Grotesque',sans-serif;font-variation-settings:'wght' 620;font-size:22px;line-height:1.25;letter-spacing:-0.01em}
+.meta{font-size:14px;color:var(--muted)}
+.note{margin:2px 0 0;font-size:15px;line-height:1.5;border-radius:16px 16px 16px 4px;padding:11px 14px;background:var(--soft)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.chip{font-size:12px;font-weight:600;border-radius:999px;padding:4px 10px;border:1.5px solid var(--c);color:var(--c)}
+.ptype{font-size:12px;padding:5px 4px;color:var(--muted)}
+.actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding-top:12px;border-top:1px solid var(--line)}
+.lp{display:inline-flex;align-items:center;min-height:44px;font-size:13px;font-weight:600;text-decoration:none;border-radius:999px;padding:0 14px;background:var(--soft);color:var(--ink)}
+.lp.pdf{background:var(--pdf);color:var(--onTopic)}
+.read{display:inline-flex;align-items:center;gap:6px;min-height:44px;border-radius:999px;padding:0 14px;font-size:13px;font-weight:600;border:1.5px solid var(--line);background:transparent;color:var(--ink)}
+.read[aria-pressed=true]{border-color:var(--accent);background:var(--accent);color:var(--onAccent)}
+.actions form{display:flex;align-items:center}
+.again{background:none;border:0;padding:0;min-height:44px;font-size:13px;font-weight:600;text-decoration:underline;color:var(--muted)}
+.empty{color:var(--muted);margin:0}
+footer{display:flex;gap:16px;align-items:center;flex-wrap:wrap;font-size:14px;color:var(--muted);padding-top:8px}
+footer a{display:inline-flex;align-items:center;min-height:44px;font-weight:600}
+@media (max-width:640px){
+  .hero-in{padding:18px 20px 84px;gap:30px}
+  .content{padding:10px 20px 56px}
+  .filters{max-width:none;flex-basis:100%;gap:12px}
+  .fgroup{flex-direction:row;flex-wrap:wrap;gap:6px}
+  .ftitle{width:100%;padding:0 4px 2px}
+  .filter{width:auto;background:var(--card);border:1px solid var(--line)}
+  .filter[aria-pressed=true]{border-color:var(--ink)}
+  .card{padding:18px}
+  .b2{display:none}
+  .me{order:3;flex-basis:100%;display:flex;justify-content:flex-end}
+}
+`;
+
+export interface FeedProps {
+  papers: FeedPaper[];
+  tags: Tag[];
+  people: Person[];
+  now: number;
+  flash?: string;
+  input?: string;
+  error?: string;
+  me?: number;
+}
+
+export function FeedPage(props: FeedProps) {
+  const { papers, tags, people } = props;
+  const counts = new Map<number, number>();
+  for (const p of papers) for (const tag of p.tags) counts.set(tag.id, (counts.get(tag.id) ?? 0) + 1);
+  const config = {
+    strings: t.feed.client,
+    people: people.map((p) => ({ id: p.id, name: p.name })),
+    me: props.me ?? null,
+  };
+  const pCount = (n: number) => (n === 1 ? t.feed.client.count.one : t.feed.client.count.other).replace('{n}', String(n));
+
+  return (
+    <Layout title={t.feed.title} css={css}>
+      <section class="hero">
+        <div class="blob b1" aria-hidden="true"></div>
+        <div class="blob b2" aria-hidden="true"></div>
+        <div class="blob b3" aria-hidden="true"></div>
+        <div class="hero-in">
+          <div class="topbar">
+            <span class="logo">{t.siteName}</span>
+            <span class="grow"></span>
+            <div class="me" id="me" hidden>
+              <span id="me-show" hidden>
+                {t.feed.postingAs} <strong id="me-name"></strong> ·{' '}
+                <button type="button" class="linkbtn" id="me-change" aria-expanded="false" aria-controls="me-panel">{t.feed.change}</button>
+              </span>
+              <button type="button" class="softbtn press" id="me-choose" aria-expanded="false" aria-controls="me-panel" hidden>{t.feed.chooseName}</button>
+              <form class="me-panel" id="me-panel" hidden>
+                <label for="me-select">{t.feed.yourName}</label>
+                <select id="me-select">
+                  <option value="">{t.feed.chooseName}</option>
+                  {people.map((p) => <option value={String(p.id)}>{p.name}</option>)}
+                  <option value="new">{t.share.personAddMe}</option>
+                </select>
+                <div id="me-new-field" hidden style="display:flex;flex-direction:column;gap:6px">
+                  <label for="me-new">{t.feed.newName}</label>
+                  <input id="me-new" type="text" maxlength={40} autocomplete="name" />
+                </div>
+                <button type="submit" class="softbtn press">{t.feed.saveName}</button>
+              </form>
+            </div>
+            <button type="button" class="iconbtn press" id="theme-toggle" aria-label={t.feed.themeToggle} aria-pressed="false">
+              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"></path></svg>
+            </button>
+          </div>
+          <div class="hero-main">
+            <div class="hero-text">
+              <span class="kicker" id="kicker" data-week={String(isoWeek(props.now))}>{t.feed.week(isoWeek(props.now))}</span>
+              <h1>{t.feed.headlineStrong} <span>{t.feed.headlineLight}</span></h1>
+              <p class="intro">{t.feed.intro}</p>
+            </div>
+            <form class="share" method="post" action="/share">
+              <label for="share-input">{t.share.label}</label>
+              <div class="share-row">
+                <input id="share-input" type="text" name="input" value={props.input ?? ''} placeholder={t.share.placeholder}
+                  autocomplete="off" spellcheck={false} aria-describedby={props.error ? 'share-error' : undefined} aria-invalid={props.error ? 'true' : undefined} />
+                <button type="submit" class="press">{t.share.fetch}</button>
+              </div>
+              {props.error ? <p id="share-error" class="share-error" role="alert">{props.error}</p> : null}
+            </form>
+          </div>
+        </div>
+        <svg class="wave" aria-hidden="true" viewBox="0 0 1440 90" preserveAspectRatio="none"><path d="M0 60 C 240 10, 420 95, 720 55 S 1200 5, 1440 45 L1440 90 L0 90 Z" fill="var(--bg)"></path></svg>
+      </section>
+
+      <div class="content">
+        {props.flash ? <p class="flash" role="status">{props.flash}</p> : null}
+        <div class="layout">
+          <nav class="filters" aria-label={t.feed.filterNav}>
+            <button type="button" class="filter press" data-tag="all" aria-pressed="true">{t.feed.allPapers}<span class="n">{papers.length}</span></button>
+            {TAG_KINDS.map((kind) => {
+              const ofKind = tags.filter((x) => x.kind === kind);
+              if (ofKind.length === 0) return null;
+              return (
+                <div class="fgroup" role="group" aria-labelledby={`fg-${kind}`}>
+                  <div class="ftitle" id={`fg-${kind}`}>{t.feed.groups[kind]}</div>
+                  {ofKind.map((tag) => (
+                    <button type="button" class={`filter press ${tag.colour_light ? 'tc' : ''}`} style={tagStyle(tag)} data-tag={String(tag.id)} data-name={tag.name} aria-pressed="false">
+                      <span class={`mark ${kind}`} aria-hidden="true"></span>{tag.name}<span class="n">{counts.get(tag.id) ?? 0}</span>
+                    </button>
+                  ))}
+                </div>
+              );
+            })}
+          </nav>
+
+          <main class="feed" id="main">
+            <div class="feedhead">
+              <h2 id="feed-heading">{t.feed.allPapers}</h2>
+              <span id="feed-count">{pCount(papers.length)}</span>
+            </div>
+            <p class="live" id="live" role="status" aria-live="polite"></p>
+            {papers.length === 0 ? <p class="empty">{t.feed.empty}</p> : null}
+            <p class="empty" id="empty-filter" hidden>{t.feed.emptyFilter}</p>
+            <div class="divider" id="new-divider" hidden><span id="new-divider-text"></span></div>
+            {papers.map((p) => <Card paper={p} />)}
+          </main>
+        </div>
+        <footer>
+          <form method="post" action="/logout"><button class="softbtn press" type="submit">{t.logout}</button></form>
+          <a href="/admin">{t.feed.admin}</a>
+        </footer>
+      </div>
+      <script type="application/json" id="pc-config">{raw(JSON.stringify(config).replace(/</g, '\\u003c'))}</script>
+      <script src="/feed.js" defer></script>
+    </Layout>
+  );
+}
+
+function Card(props: { paper: FeedPaper }) {
+  const p = props.paper;
+  const topics = p.tags.filter((x) => x.kind === 'topic');
+  const methods = p.tags.filter((x) => x.kind === 'method');
+  const types = p.tags.filter((x) => x.kind === 'type');
+  const authors = authorLine(p.authors, t.paper.etAl);
+  const metaParts = [authors, p.journal, p.year ? String(p.year) : ''].filter(Boolean);
+  const missing = p.authors.length === 0 || !p.journal || !p.year;
+  return (
+    <article class="card" id={`paper-${p.id}`} data-id={String(p.id)} data-tags={p.tags.map((x) => x.id).join(',')} data-added={String(p.added_at)} data-readers={p.readers.join(',')} aria-labelledby={`pt-${p.id}`}>
+      <div class="row1">
+        {topics.map((tag) => <span class="tpill tc" style={tagStyle(tag)}>{tag.name}</span>)}
+        <span class="who">
+          {p.added_by_name ? <><strong>{p.added_by_name}</strong> · </> : null}
+          <time datetime={new Date(p.added_at).toISOString()} data-ms={String(p.added_at)}>{formatDate(p.added_at)}</time>
+        </span>
+        <span class="newpill" hidden>{t.feed.newPill}</span>
+      </div>
+      <h3 id={`pt-${p.id}`}>{p.title}</h3>
+      {metaParts.length ? (
+        <div class="meta">
+          {authors}
+          {authors && (p.journal || p.year) ? ' · ' : ''}
+          {p.journal ? <em>{p.journal}</em> : null}
+          {p.journal && p.year ? ' · ' : ''}
+          {p.year ?? ''}
+        </div>
+      ) : null}
+      {p.note ? <p class="note">{`\u201C${p.note}\u201D`}</p> : null}
+      {methods.length || types.length ? (
+        <div class="chips">
+          {methods.map((tag) => <span class="chip tc" style={tagStyle(tag)}>{tag.name}</span>)}
+          {types.length ? <span class="ptype">{types.map((x) => x.name).join(', ')}</span> : null}
+        </div>
+      ) : null}
+      <div class="actions">
+        {p.pmid ? <a class="lp press" href={`https://pubmed.ncbi.nlm.nih.gov/${p.pmid}/`} target="_blank" rel="noopener noreferrer">{t.paper.pubmed} ↗</a> : null}
+        {p.doi ? <a class="lp press" href={`https://doi.org/${p.doi}`} target="_blank" rel="noopener noreferrer">{t.paper.publisher} ↗</a> : null}
+        {p.oa_url ? <a class="lp pdf press" href={p.oa_url} target="_blank" rel="noopener noreferrer">{p.oa_is_pdf ? t.paper.freeFullTextDownload : t.paper.freeFullText} ↗</a> : null}
+        {missing ? (
+          <form method="post" action={`/papers/${p.id}/lookup`}><button class="again" type="submit">{t.paper.lookupAgain}</button></form>
+        ) : null}
+        <span class="grow"></span>
+        <button type="button" class="read press" data-paper={String(p.id)} aria-pressed="false">
+          <span class="tick"></span>
+          {t.feed.readIt}<span aria-hidden="true"> · <span class="rc">{p.readers.length}</span></span>
+          <span class="sr rcl">, {t.feed.readCountLabel(p.readers.length)}</span>
+        </button>
+      </div>
+    </article>
+  );
+}

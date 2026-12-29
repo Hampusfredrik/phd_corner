@@ -9,6 +9,7 @@ import { stringsEqual } from './lib/bytes.ts';
 import { LoginPage, MessagePage } from './pages/login.tsx';
 import { AdminPlaceholder } from './pages/placeholders.tsx';
 import { shareRoutes } from './share/routes.tsx';
+import { apiRoutes } from './share/api.ts';
 
 export const ROBOTS_TXT = 'User-agent: *\nDisallow: /\n';
 
@@ -28,6 +29,8 @@ const CSP = [
 export function isPublicPath(method: string, path: string): boolean {
   if (path === '/login') return method === 'GET' || method === 'HEAD' || method === 'POST';
   if (path === '/robots.txt') return method === 'GET' || method === 'HEAD';
+  // The theme script is also used on the login page. It holds no data.
+  if (path === '/theme.js') return method === 'GET' || method === 'HEAD';
   if (/^\/join\/[^/]+$/.test(path)) return method === 'GET' || method === 'HEAD';
   return false;
 }
@@ -148,6 +151,7 @@ export function createApp() {
 
   // --- Pages (filled in by later phases) ---------------------------------------------------
   shareRoutes(app);
+  apiRoutes(app);
   app.get('/admin', (c) => c.html(<AdminPlaceholder />));
 
   // Static files (CSS, JS, icons). Reached only after the session check above.

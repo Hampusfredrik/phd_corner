@@ -7,8 +7,8 @@ only, never PDFs. Access is with one shared group password (or an invite link). 
 It runs on **Cloudflare Workers** (pages and server code) with a **Cloudflare D1** database (SQLite),
 on Cloudflare's free plan.
 
-> Status: phase 2 of 5 (skeleton and sharing). The home page is a plain list for now;
-> the A5 feed design, extras and deploy instructions follow in later phases.
+> Status: phase 3 of 5 (skeleton, sharing and the A5 feed). Search, "Picked for you", export, RSS
+> and the admin page follow in phase 4, deploy instructions in phase 5.
 
 ## Run it locally
 
@@ -91,6 +91,19 @@ again after deploying (phase 5). What protects the site most:
   note to a paper that is already shared. Every such change is written to the `edits` table.
 - `src/design/palette.ts`: tag colours. New tags get the next unused one. `test/contrast.test.ts` checks
   every colour against the brief's four contrast rules.
+
+## The feed
+
+- `src/pages/feed.tsx` renders the A5 page on the server; `public/feed.js` adds the theme toggle,
+  "Posting as", the tag filters (`?tag=<id>` in the address), "New since your last visit",
+  relative times and "Read it". `public/theme.js` applies a saved light/dark choice before the page is drawn.
+- "Last visit" is kept in the browser (`localStorage`). It is updated when the feed opens; within one
+  browser session the "New" marks stay, so a reload does not clear them.
+- "Read it" needs a name: the name chosen under "Posting as", remembered in this browser.
+- The hero shapes are fainter than in the A5 file, so that small text on top of them reaches 4.5:1 in
+  both themes (`BLOB_OPACITY`, checked in `test/contrast.test.ts`).
+- Local sample papers (`seed/dev.sql`) are the placeholders from the A5 design file. They are never
+  added to the real database.
 
 ## Sharing a paper
 

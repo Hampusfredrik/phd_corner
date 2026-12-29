@@ -2,12 +2,13 @@ import type { Context, Hono } from 'hono';
 import type { AppEnv } from '../env.ts';
 import { t } from '../strings.ts';
 import { parseInput } from '../lib/identifiers.ts';
-import { findPaperByIds, getPaper, listPeople, listTags, recentPapers, type Paper } from '../db/queries.ts';
+import { feedPapers, findPaperByIds, getPaper, listPeople, listTags, type Paper } from '../db/queries.ts';
 import { lookupReference, type Identifier } from '../lookup/index.ts';
 import { emptyReference } from '../lookup/types.ts';
 import { checkForm, readForm, type CheckOptions, type FormBody, type ShareForm } from './form.ts';
 import { addToPaper, fillMissing, savePaper } from './save.ts';
-import { DuplicatePage, HomePage, PreviewPage } from '../pages/share.tsx';
+import { DuplicatePage, PreviewPage } from '../pages/share.tsx';
+import { FeedPage } from '../pages/feed.tsx';
 
 const messages: CheckOptions['messages'] = {
   person: t.share.errors.person,
@@ -25,7 +26,8 @@ function blankForm(): ShareForm {
 const DOI_SHAPE = /^10\.\d{4,9}\/\S+$/;
 
 async function home(c: Context<AppEnv>, extra: { flash?: string; input?: string; error?: string; me?: number } = {}, status: 200 | 400 = 200) {
-  return c.html(<HomePage papers={await recentPapers(c.env.DB)} {...extra} />, status);
+  const [papers, tags, people] = await Promise.all([feedPapers(c.env.DB), listTags(c.env.DB), listPeople(c.env.DB)]);
+  return c.html(<FeedPage papers={papers} tags={tags} people={people} now={Date.now()} {...extra} />, status);
 }
 
 async function duplicatePage(c: Context<AppEnv>, paper: Paper, extra: { form?: ShareForm; errors?: Record<string, string>; suggestions?: Parameters<typeof DuplicatePage>[0]['suggestions']; flash?: string } = {}, status: 200 | 409 | 422 = 409) {

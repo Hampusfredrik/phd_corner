@@ -149,34 +149,6 @@ function RefSummary(props: { title: string | null; authors: Reference['authors']
   );
 }
 
-export function HomePage(props: { papers: Paper[]; flash?: string; input?: string; error?: string; me?: number }) {
-  return (
-    <Page title={t.siteName} script>
-      {props.me ? <span id="pc-me" data-id={String(props.me)} hidden></span> : null}
-      <h1 class="display">{t.siteName}</h1>
-      <ShareBox value={props.input} error={props.error} />
-      {props.flash ? <p class="notice" role="status">{props.flash}</p> : null}
-      <section aria-labelledby="recent" style="display:flex;flex-direction:column;gap:16px">
-        <h2 id="recent" class="display">{t.home.recent}</h2>
-        <p class="hint">{t.home.phaseNote}</p>
-        {props.papers.length === 0 ? <p class="muted">{t.home.empty}</p> : null}
-        {props.papers.map((p) => (
-          <article class="card" id={`paper-${p.id}`}>
-            <TagList tags={p.tags} />
-            <RefSummary title={p.title} authors={p.authors} journal={p.journal} year={p.year} />
-            {p.note ? <p class="note">{`\u201C${p.note}\u201D`}</p> : null}
-            <p class="hint">{p.added_by_name ? t.paper.sharedBy(p.added_by_name, formatDate(p.added_at)) : t.paper.sharedOn(formatDate(p.added_at))}</p>
-            <Links doi={p.doi} pmid={p.pmid} oaUrl={p.oa_url} oaIsPdf={p.oa_is_pdf === 1} />
-            {p.authors.length === 0 || !p.journal || !p.year ? (
-              <form method="post" action={`/papers/${p.id}/lookup`}><button class="linkbtn" type="submit">{t.paper.lookupAgain}</button></form>
-            ) : null}
-          </article>
-        ))}
-      </section>
-    </Page>
-  );
-}
-
 interface PickerProps {
   form: ShareForm;
   people: Person[];

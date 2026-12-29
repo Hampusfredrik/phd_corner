@@ -142,7 +142,7 @@ describe('share step 2: save', () => {
 
     const home = await (await call('/', { headers: { Cookie: cookie } })).text();
     expect(home).toContain(TITLE.replace("'", '&#39;'));
-    expect(home).toContain('Shared by Nora on');
+    expect(home).toContain('<strong>Nora</strong>');
     expect(home).toContain('Ellrich N, Example K, Sample AL et al.');
     expect(home).toContain('Free full text (download)');
   });
