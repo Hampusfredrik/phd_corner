@@ -136,6 +136,7 @@ export function adminRoutes(app: Hono<AppEnv>): void {
     if (!from || !to || from.id === to.id) return back(c, `person-${id}`, { error: 'mergeSame' });
     await db.batch([
       db.prepare('INSERT OR IGNORE INTO reads (paper_id, person_id, created_at) SELECT paper_id, ?, created_at FROM reads WHERE person_id = ?').bind(to.id, from.id),
+      db.prepare('INSERT OR IGNORE INTO read_later (paper_id, person_id, created_at) SELECT paper_id, ?, created_at FROM read_later WHERE person_id = ?').bind(to.id, from.id),
       db.prepare('UPDATE papers SET added_by = ? WHERE added_by = ?').bind(to.id, from.id),
       db.prepare('UPDATE edits SET person_id = ? WHERE person_id = ?').bind(to.id, from.id),
       db.prepare('UPDATE comments SET person_id = ? WHERE person_id = ?').bind(to.id, from.id),

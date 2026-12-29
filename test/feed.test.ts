@@ -98,6 +98,41 @@ describe('feed page', () => {
   });
 });
 
+describe('Read later', () => {
+  it('saves and removes per person, and shows on the card for the script', async () => {
+    let res = await api('/api/papers/2/later', { person: 1, on: true });
+    expect(await res.json()).toEqual({ on: true, count: 1 });
+    await api('/api/papers/2/later', { person: 2, on: true });
+    res = await api('/api/papers/2/later', { person: 2, on: false });
+    expect(await res.json()).toEqual({ on: false, count: 1 });
+    const html = await feed();
+    expect(card(html, 2)).toContain('data-later="1"');
+    expect(card(html, 2)).toContain('class="later press"');
+    expect(html).toContain('id="later-filter" data-tag="later" data-name="My read later" aria-pressed="false" hidden');
+  });
+
+  it('marking a paper as read takes it off that person\'s list only', async () => {
+    await api('/api/papers/2/later', { person: 1, on: true });
+    await api('/api/papers/2/later', { person: 2, on: true });
+    await api('/api/papers/2/read', { person: 1, read: true });
+    const rows = await env.DB.prepare('SELECT person_id FROM read_later WHERE paper_id = 2').all<{ person_id: number }>();
+    expect(rows.results.map((r) => r.person_id)).toEqual([2]);
+  });
+
+  it('refuses bad input, unknown papers or people, and other lists', async () => {
+    expect((await api('/api/papers/1/later', { person: 1 })).status).toBe(400);
+    expect((await api('/api/papers/999/later', { person: 1, on: true })).status).toBe(404);
+    expect((await api('/api/papers/1/later', { person: 999, on: true })).status).toBe(404);
+    expect((await api('/api/papers/1/other', { person: 1, on: true })).status).toBe(404);
+  });
+
+  it('goes with a deleted paper', async () => {
+    await api('/api/papers/2/later', { person: 1, on: true });
+    await env.DB.prepare('DELETE FROM papers WHERE id = 2').run();
+    expect(await env.DB.prepare('SELECT * FROM read_later').first()).toBeNull();
+  });
+});
+
 describe('Read it', () => {
   it('marks and unmarks, one mark per person', async () => {
     let res = await api('/api/papers/2/read', { person: 1, read: true });

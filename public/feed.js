@@ -105,7 +105,7 @@
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !panel.hidden) { openPanel(false); (me() ? meChange : meChoose).focus(); } });
     panel.addEventListener('submit', function (e) {
       e.preventDefault();
-      chooseName(meSelect, meNew, $('me-error'), function () { renderMe(); openPanel(false); syncReads(); meChange.focus(); });
+      chooseName(meSelect, meNew, $('me-error'), function () { renderMe(); openPanel(false); syncReads(); syncLater(); apply(); meChange.focus(); });
     });
   }
 
@@ -137,7 +137,7 @@
     $('welcome-later').addEventListener('click', closeWelcome);
     $('welcome-form').addEventListener('submit', function (e) {
       e.preventDefault();
-      chooseName(wSelect, wNew, wError, function () { renderMe(); syncReads(); closeWelcome(); });
+      chooseName(wSelect, wNew, wError, function () { renderMe(); syncReads(); syncLater(); apply(); closeWelcome(); });
     });
     var howLink = $('how-link');
     if (howLink) { howLink.hidden = false; howLink.addEventListener('click', openWelcome); }
@@ -203,11 +203,14 @@
   }
   function apply() {
     var tag = state.tag, words = searchKey(state.q).split(' ').filter(Boolean);
+    var mine = me();
+    if (tag === 'later' && !mine) tag = state.tag = 'all';
     var shown = 0, shownNew = 0, firstNew = null;
     cards.forEach(function (c) {
       var tags = (c.getAttribute('data-tags') || '').split(',');
       var text = c.getAttribute('data-search') || '';
-      var show = (tag === 'all' || tags.indexOf(tag) !== -1) && words.every(function (w) { return text.indexOf(w) !== -1; });
+      var inTag = tag === 'all' || (tag === 'later' ? laterOf(c).indexOf(String(mine.id)) !== -1 : tags.indexOf(tag) !== -1);
+      var show = inTag && words.every(function (w) { return text.indexOf(w) !== -1; });
       c.hidden = !show;
       if (show) { shown++; if (c.getAttribute('data-new') === '1') { shownNew++; if (!firstNew) firstNew = c; } }
     });
@@ -219,12 +222,15 @@
     });
     heading.textContent = name;
     countEl.textContent = plural(S.count, shown);
-    if (emptyEl) emptyEl.hidden = !(cards.length > 0 && shown === 0);
+    var emptyLater = $('empty-later');
+    if (emptyLater) emptyLater.hidden = !(tag === 'later' && shown === 0 && !words.length);
+    if (emptyEl) emptyEl.hidden = !(cards.length > 0 && shown === 0) || !(emptyLater && emptyLater.hidden);
     if (divider) {
       divider.hidden = shownNew === 0;
       if (firstNew) { dividerText.textContent = plural(S.divider, shownNew); firstNew.parentNode.insertBefore(divider, firstNew); }
     }
-    var params = { tag: tag === 'all' ? '' : tag, q: state.q.trim() };
+    // The read-later list is personal and lives in this page only: exports and RSS show all papers then.
+    var params = { tag: tag === 'all' || tag === 'later' ? '' : tag, q: state.q.trim() };
     setLink('export-ris', '/export.ris', params);
     setLink('export-bib', '/export.bib', params);
     var rss = $('rss');
@@ -240,7 +246,7 @@
   filters.forEach(function (b) {
     b.addEventListener('click', function () {
       state.tag = b.getAttribute('data-tag');
-      if (state.tag !== 'all') countOpen([state.tag]);
+      if (state.tag !== 'all' && state.tag !== 'later') countOpen([state.tag]);
       apply();
     });
   });
@@ -282,6 +288,7 @@
     btn.querySelector('.rc').textContent = String(count);
     btn.querySelector('.rcl').textContent = ', ' + plural(S.readCount, count);
   }
+  function laterOf(card) { return (card.getAttribute('data-later') || '').split(',').filter(Boolean); }
   function readers(card) { return (card.getAttribute('data-readers') || '').split(',').filter(Boolean); }
   function syncReads() {
     var p = me();
@@ -291,6 +298,43 @@
     });
   }
   syncReads();
+
+  // --- Read later ----------------------------------------------------------------------------
+  // A personal list per name. Marking a paper "Read it" takes it off the list (the server does the same).
+  function syncLater() {
+    var p = me();
+    var n = 0;
+    cards.forEach(function (c) {
+      var on = !!p && laterOf(c).indexOf(String(p.id)) !== -1;
+      if (on) n++;
+      c.querySelector('button.later').setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    var f = $('later-filter');
+    if (f) { f.hidden = !p; $('later-count').textContent = String(n); }
+  }
+  function setLater(c, personId, on) {
+    var list = laterOf(c).filter(function (id) { return id !== String(personId); });
+    if (on) list.push(String(personId));
+    c.setAttribute('data-later', list.join(','));
+  }
+  cards.forEach(function (c) {
+    var btn = c.querySelector('button.later');
+    btn.addEventListener('click', function () {
+      var p = me();
+      if (!p) { say(S.needNameLater); if (meBox) { openPanel(true); } return; }
+      var want = btn.getAttribute('aria-pressed') !== 'true';
+      setLater(c, p.id, want); syncLater();
+      btn.disabled = true;
+      fetch('/api/papers/' + c.getAttribute('data-id') + '/later', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ person: p.id, on: want }),
+      })
+        .then(function (r) { if (!r.ok) throw new Error(); say(want ? S.laterAdded : S.laterRemoved); })
+        .catch(function () { setLater(c, p.id, !want); syncLater(); say(S.laterFailed); })
+        .then(function () { btn.disabled = false; if (state.tag === 'later') apply(); btn.focus(); });
+    });
+  });
+  syncLater();
+
   cards.forEach(function (c) {
     var btn = c.querySelector('button.read');
     btn.addEventListener('click', function () {
@@ -308,6 +352,7 @@
         .then(function (r) { if (!r.ok) throw new Error(); return r.json(); })
         .then(function (res) {
           c.setAttribute('data-readers', after.join(','));
+          if (want) { setLater(c, p.id, false); syncLater(); if (state.tag === 'later') apply(); }
           btn.querySelector('.rc').textContent = String(res.count);
           btn.querySelector('.rcl').textContent = ', ' + plural(S.readCount, res.count);
         })

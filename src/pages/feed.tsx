@@ -5,6 +5,8 @@ import { TAG_KINDS, type FeedPaper, type Person, type Tag } from '../db/queries.
 import { authorLine } from '../lookup/types.ts';
 import { searchText } from '../lib/search.ts';
 
+const BOOKMARK = '<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M6 3.5h12v17l-6-4.2-6 4.2z"></path></svg>';
+
 /** ISO 8601 week number (weeks start on Monday; week 1 holds the year's first Thursday). */
 export function isoWeek(ms: number): number {
   const d = new Date(ms);
@@ -114,6 +116,11 @@ a:hover{opacity:.85}
 .lp{display:inline-flex;align-items:center;min-height:44px;font-size:13px;font-weight:600;text-decoration:none;border-radius:999px;padding:0 14px;background:var(--soft);color:var(--ink)}
 .lp.pdf{background:var(--pdf);color:var(--onTopic)}
 .read{display:inline-flex;align-items:center;gap:6px;min-height:44px;border-radius:999px;padding:0 14px;font-size:13px;font-weight:600;border:1.5px solid var(--line);background:transparent;color:var(--ink)}
+.later{display:inline-flex;align-items:center;gap:6px;min-height:44px;border-radius:999px;padding:0 14px;font-size:13px;font-weight:600;border:1.5px solid var(--line);background:transparent;color:var(--ink)}
+.later[aria-pressed=true]{border-color:var(--ink)}
+.later[aria-pressed=true] .bm path{fill:currentColor}
+.later .bm{display:inline-flex}
+.mark.later{border-radius:2px;width:8px;height:11px;background:var(--ink);clip-path:polygon(0 0,100% 0,100% 100%,50% 72%,0 100%)}
 .read[aria-pressed=true]{border-color:var(--accent);background:var(--accent);color:var(--onAccent)}
 .actions form{display:flex;align-items:center}
 .again{background:none;border:0;padding:0;min-height:44px;font-size:13px;font-weight:600;text-decoration:underline;color:var(--muted)}
@@ -134,10 +141,11 @@ a:hover{opacity:.85}
 .pick strong{position:relative;font-family:'Bricolage Grotesque',sans-serif;font-variation-settings:'wght' 620;font-size:17px;line-height:1.3;padding-right:36px}
 .pick span{position:relative;font-size:13px;color:var(--muted)}
 footer{display:flex;gap:16px;align-items:center;flex-wrap:wrap;font-size:14px;color:var(--muted);padding-top:8px}
-.welcome{border:0;border-radius:28px 28px 28px 8px;padding:0;max-width:min(560px,calc(100vw - 32px));background:var(--card);color:var(--ink);box-shadow:0 24px 60px -24px rgba(20,48,74,.7)}
+.welcome{border:0;border-radius:28px 28px 28px 8px;padding:0;max-width:min(560px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto;overscroll-behavior:contain;background:var(--card);color:var(--ink);box-shadow:0 24px 60px -24px rgba(20,48,74,.7)}
 .welcome::backdrop{background:rgba(14,27,43,.55)}
 .welcome form{display:flex;flex-direction:column;gap:12px;padding:26px 28px}
-.welcome h2{margin:0 0 4px;font-family:'Bricolage Grotesque',sans-serif;font-variation-settings:'wght' 750;font-size:28px;letter-spacing:-0.02em;line-height:1.15}
+.welcome h2{margin:0 0 4px;font-family:'Bricolage Grotesque',sans-serif;font-variation-settings:'wght' 750;font-size:clamp(22px,6vw,28px);letter-spacing:-0.02em;line-height:1.15}
+.welcome h2:focus{outline:none}
 .welcome p{margin:0;line-height:1.55}
 .welcome label{font-weight:600;font-size:14px;margin-top:6px}
 .welcome select,.welcome input{font:inherit;color:var(--ink);background:var(--card);border:1.5px solid var(--line);border-radius:12px;padding:8px 10px;min-height:44px;width:100%}
@@ -247,6 +255,10 @@ export function FeedPage(props: FeedProps) {
         <div class="layout">
           <nav class="filters" aria-label={t.feed.filterNav}>
             <button type="button" class="filter press" data-tag="all" aria-pressed="true">{t.feed.allPapers}<span class="n">{papers.length}</span></button>
+            {/* Shown by the script once a name is chosen; the list belongs to that name. */}
+            <button type="button" class="filter press" id="later-filter" data-tag="later" data-name={t.feed.myReadLater} aria-pressed="false" hidden>
+              <span class="mark later" aria-hidden="true"></span>{t.feed.myReadLater}<span class="n" id="later-count">0</span>
+            </button>
             {TAG_KINDS.map((kind) => {
               const ofKind = tags.filter((x) => x.kind === kind);
               if (ofKind.length === 0) return null;
@@ -289,6 +301,7 @@ export function FeedPage(props: FeedProps) {
             <p class="live" id="live" role="status" aria-live="polite"></p>
             {papers.length === 0 ? <p class="empty">{t.feed.empty}</p> : null}
             <p class="empty" id="empty-filter" hidden>{t.feed.emptyFilter}</p>
+            <p class="empty" id="empty-later" hidden>{t.feed.emptyReadLater}</p>
             <div class="divider" id="new-divider" hidden><span id="new-divider-text"></span></div>
             {papers.map((p) => <Card paper={p} />)}
           </main>
@@ -301,7 +314,7 @@ export function FeedPage(props: FeedProps) {
       </div>
       <dialog id="welcome" class="welcome" aria-labelledby="welcome-title">
         <form id="welcome-form" novalidate>
-          <h2 id="welcome-title">{t.welcome.title}</h2>
+          <h2 id="welcome-title" tabindex={-1} autofocus>{t.welcome.title}</h2>
           {t.welcome.paragraphs.map((text) => <p>{text}</p>)}
           <p><strong>{t.welcome.goodToKnowLabel}</strong> {t.welcome.goodToKnow}</p>
           <label for="welcome-select">{t.welcome.nameLabel}</label>
@@ -336,7 +349,7 @@ function Card(props: { paper: FeedPaper }) {
   const metaParts = [authors, p.journal, p.year ? String(p.year) : ''].filter(Boolean);
   const missing = p.authors.length === 0 || !p.journal || !p.year;
   return (
-    <article class="card" id={`paper-${p.id}`} data-id={String(p.id)} data-tags={p.tags.map((x) => x.id).join(',')} data-added={String(p.added_at)} data-readers={p.readers.join(',')} data-by={p.added_by ? String(p.added_by) : ''} data-search={searchText(p)} aria-labelledby={`pt-${p.id}`}>
+    <article class="card" id={`paper-${p.id}`} data-id={String(p.id)} data-tags={p.tags.map((x) => x.id).join(',')} data-added={String(p.added_at)} data-readers={p.readers.join(',')} data-later={p.later.join(',')} data-by={p.added_by ? String(p.added_by) : ''} data-search={searchText(p)} aria-labelledby={`pt-${p.id}`}>
       <div class="row1">
         {topics.map((tag) => <span class="tpill tc" style={tagStyle(tag)}>{tag.name}</span>)}
         <span class="who">
@@ -371,6 +384,9 @@ function Card(props: { paper: FeedPaper }) {
           <form method="post" action={`/papers/${p.id}/lookup`}><button class="again" type="submit">{t.paper.lookupAgain}</button></form>
         ) : null}
         <span class="grow"></span>
+        <button type="button" class="later press" data-paper={String(p.id)} aria-pressed="false">
+          <span class="bm" aria-hidden="true" dangerouslySetInnerHTML={{ __html: BOOKMARK }}></span>{t.feed.readLater}
+        </button>
         <button type="button" class="read press" data-paper={String(p.id)} aria-pressed="false">
           <span class="tick"></span>
           {t.feed.readIt}<span aria-hidden="true"> · <span class="rc">{p.readers.length}</span></span>

@@ -98,10 +98,12 @@ export async function getPaper(db: D1Database, id: number): Promise<Paper | null
 
 export interface FeedPaper extends Paper {
   readers: number[];
+  /** People who marked the paper "Read later". */
+  later: number[];
   comments: number;
 }
 
-/** Every paper, newest first, with the ids of the people who marked it as read. */
+/** Every paper, newest first, with the ids of the people who marked it as read, or as read later. */
 export async function feedPapers(db: D1Database): Promise<FeedPaper[]> {
   const { results } = await db
     .prepare(`${PAPER_SELECT} ORDER BY p.added_at DESC, p.id DESC`)
@@ -110,9 +112,12 @@ export async function feedPapers(db: D1Database): Promise<FeedPaper[]> {
   const reads = await db.prepare('SELECT paper_id, person_id FROM reads').all<{ paper_id: number; person_id: number }>();
   const byPaper = new Map<number, number[]>();
   for (const r of reads.results) byPaper.set(r.paper_id, [...(byPaper.get(r.paper_id) ?? []), r.person_id]);
+  const laters = await db.prepare('SELECT paper_id, person_id FROM read_later').all<{ paper_id: number; person_id: number }>();
+  const laterBy = new Map<number, number[]>();
+  for (const r of laters.results) laterBy.set(r.paper_id, [...(laterBy.get(r.paper_id) ?? []), r.person_id]);
   const counts = await db.prepare('SELECT paper_id, count(*) AS n FROM comments GROUP BY paper_id').all<{ paper_id: number; n: number }>();
   const commentCount = new Map(counts.results.map((r) => [r.paper_id, r.n]));
-  return papers.map((p) => ({ ...p, readers: byPaper.get(p.id) ?? [], comments: commentCount.get(p.id) ?? 0 }));
+  return papers.map((p) => ({ ...p, readers: byPaper.get(p.id) ?? [], later: laterBy.get(p.id) ?? [], comments: commentCount.get(p.id) ?? 0 }));
 }
 
 /** Every paper with its tags, newest first (for exports and RSS). */

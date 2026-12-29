@@ -77,8 +77,10 @@ describe('comments', () => {
 
   it('go with the paper when it is deleted, and move with a merged person', async () => {
     await post('/papers/1/comments', { person: '2', body: 'x' });
+    await env.DB.prepare('INSERT INTO read_later (paper_id, person_id) VALUES (1, 2)').run();
     await post('/admin/people/2/merge', { into: '1' }, both);
     expect((await env.DB.prepare('SELECT person_id FROM comments').first<{ person_id: number }>())!.person_id).toBe(1);
+    expect((await env.DB.prepare('SELECT person_id FROM read_later').first<{ person_id: number }>())!.person_id).toBe(1);
     await post('/admin/papers/1/delete', { confirm: 'yes' }, both);
     expect(await env.DB.prepare('SELECT id FROM comments').first()).toBeNull();
   });

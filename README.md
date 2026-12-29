@@ -121,6 +121,12 @@ again after deploying (phase 5). What protects the site most:
   per-IP limit as logins. To change the address, replace the FEED_TOKEN secret.
 - **Paper page** (`/papers/<id>`): details, abstract, export, and editing of tags and note by anyone in
   the group. Every change is written to the `edits` table and shown as the paper's history.
+- **Welcome box**: the first time someone opens the feed in a browser, a box explains that there
+  are no accounts and how names work, and lets them pick their name. "How this site works" at the
+  bottom of the feed opens it again.
+- **Read later**: a button on every card, saved under the chosen name (table `read_later`). "My
+  read later" in the side list shows that person's papers. Marking a paper "Read it" takes it off
+  the list. Like everything done in a name, others in the group could see it in principle.
 - **Comments** on the paper page (table `comments`): pick your name as when sharing, up to 2000
   characters. The feed card shows the number of comments. Only the admin can delete a comment (the
   button shows on the paper page while logged in as admin). Comments are not in the RSS feed.

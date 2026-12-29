@@ -8,28 +8,32 @@ import { NAME_MAX } from './form.ts';
 
 /** Small JSON endpoints used by the feed's script. Behind the same session and same-site checks as everything else. */
 export function apiRoutes(app: Hono<AppEnv>): void {
-  // "Read it": one mark per person per paper.
-  app.post('/api/papers/:id/read', async (c) => {
+  // "Read it" and "Read later": one mark per person per paper in each list.
+  // Marking a paper as read also takes it off that person's read-later list.
+  const LISTS = { read: 'reads', later: 'read_later' } as const;
+  app.post('/api/papers/:id/:list{read|later}', async (c) => {
+    const list = c.req.param('list') as keyof typeof LISTS;
+    const table = LISTS[list];
+    const failed = list === 'read' ? t.feed.readFailed : t.feed.client.laterFailed;
     const paperId = Number(c.req.param('id'));
-    const body = (await c.req.json().catch(() => null)) as { person?: unknown; read?: unknown } | null;
+    const body = (await c.req.json().catch(() => null)) as { person?: unknown; on?: unknown; read?: unknown } | null;
     const personId = Number(body?.person);
-    if (!Number.isInteger(paperId) || !Number.isInteger(personId) || typeof body?.read !== 'boolean') {
-      return c.json({ error: t.feed.readFailed }, 400);
+    const on = list === 'read' ? body?.read : body?.on;
+    if (!Number.isInteger(paperId) || !Number.isInteger(personId) || typeof on !== 'boolean') {
+      return c.json({ error: failed }, 400);
     }
     const [paper, person] = await Promise.all([
       c.env.DB.prepare('SELECT id FROM papers WHERE id = ?').bind(paperId).first(),
       c.env.DB.prepare('SELECT id FROM people WHERE id = ?').bind(personId).first(),
     ]);
     if (!paper || !person) return c.json({ error: t.errors.notFound }, 404);
-    await c.env.DB.prepare(
-      body.read
-        ? 'INSERT OR IGNORE INTO reads (paper_id, person_id) VALUES (?, ?)'
-        : 'DELETE FROM reads WHERE paper_id = ? AND person_id = ?',
-    )
-      .bind(paperId, personId)
-      .run();
-    const count = await c.env.DB.prepare('SELECT count(*) AS n FROM reads WHERE paper_id = ?').bind(paperId).first<{ n: number }>();
-    return c.json({ read: body.read, count: count?.n ?? 0 });
+    const db = c.env.DB;
+    await db.batch([
+      db.prepare(on ? `INSERT OR IGNORE INTO ${table} (paper_id, person_id) VALUES (?, ?)` : `DELETE FROM ${table} WHERE paper_id = ? AND person_id = ?`).bind(paperId, personId),
+      ...(list === 'read' && on ? [db.prepare('DELETE FROM read_later WHERE paper_id = ? AND person_id = ?').bind(paperId, personId)] : []),
+    ]);
+    const count = await db.prepare(`SELECT count(*) AS n FROM ${table} WHERE paper_id = ?`).bind(paperId).first<{ n: number }>();
+    return c.json(list === 'read' ? { read: on, count: count?.n ?? 0 } : { on, count: count?.n ?? 0 });
   });
 
   // "+ Add me": a new display name. A name that is already taken (also written differently) is refused.
