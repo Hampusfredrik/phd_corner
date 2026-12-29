@@ -69,7 +69,7 @@ describe('share step 1: paste and preview', () => {
   it('an open copy that is a web page, not a PDF, is labelled without "(download)"', async () => {
     mockApis({ unpaywall: { doi: DOI, best_oa_location: { url: 'https://europepmc.org/article/MED/38894463', url_for_pdf: null } } });
     const html = await (await post('/share', [['input', DOI]])).text();
-    expect(html).toContain('>Free full text</a>');
+    expect(html).toContain('>Free full text ↗</a>');
     expect(html).not.toContain('(download)');
   });
 

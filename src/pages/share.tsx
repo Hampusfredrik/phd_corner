@@ -32,13 +32,12 @@ legend{font-weight:600;font-size:17px;padding:0;margin-bottom:4px}
 .field>label{font-weight:600}
 /* The choices in the share and edit forms: each in its own soft panel, with a clear heading. */
 #share-form{gap:14px}
-.step{display:block;background:var(--soft);border-radius:22px 22px 22px 6px;padding:18px 20px 20px;border:0;margin:0}
+.step{display:block;background:var(--card);border-radius:22px 22px 22px 6px;padding:18px 20px 20px;border:0;margin:0}
 .step > * + *{margin-top:12px}
 .step>legend,.step>.stepl{float:left;width:100%;margin:0;padding:0;font-family:'Bricolage Grotesque',sans-serif;font-variation-settings:'wght' 700;font-size:20px;letter-spacing:-0.01em}
 .step>.stepl{float:none;display:block}
 .step>legend + *{clear:both;padding-top:12px;margin-top:0}
 .step .hint{margin-top:6px}
-.step .pill input + span{background:var(--card)}
 .step.has-error{box-shadow:inset 5px 0 0 #A2492F}
 .hint{font-size:14px;color:var(--muted)}
 .pills{display:flex;flex-wrap:wrap;gap:8px}
@@ -105,18 +104,58 @@ export function formatDate(ms: number): string {
   return new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 }
 
-export function Page(props: { title: string; children: Child; script?: boolean }) {
+/** The form pages (check and share, already shared): the A5 hero with the reference, then the choices below. */
+export function Page(props: { title: string; hero: Child; children: Child }) {
   return (
-    <Layout title={props.title === t.siteName ? t.siteName : `${props.title} · ${t.siteName}`} css={css + tagColourCss}>
-      <main>
-        <header>
-          <a class="logo display" href="/">{t.siteName}</a>
-          <form method="post" action="/logout"><button class="btn secondary press" type="submit">{t.logout}</button></form>
-        </header>
-        {props.children}
-      </main>
-      {props.script ? <script src="/share.js" defer></script> : null}
+    <Layout title={props.title === t.siteName ? t.siteName : `${props.title} \u00B7 ${t.siteName}`} css={css + tagColourCss + heroCss + paperCss}>
+      <section class="hero phero">
+        <Blobs />
+        <div class="hero-in">
+          <div class="topbar">
+            <a class="logo" href="/">{t.siteName}</a>
+            <span class="grow"></span>
+            <form method="post" action="/logout"><button class="softbtn press" type="submit">{t.logout}</button></form>
+            <ThemeToggle />
+          </div>
+          <div class="phead">
+            <a class="back" href="/"><span aria-hidden="true">← </span>{t.paper.allPapers}</a>
+            {props.hero}
+          </div>
+        </div>
+        <Wave />
+      </section>
+      <main class="fbody">{props.children}</main>
+      <script src="/share.js" defer></script>
     </Layout>
+  );
+}
+
+/** A reference in the hero: kicker, tags, large title, authors and the links as pills. */
+function HeroRef(props: { kicker: string; title: string | null; authors: Reference['authors']; journal: string | null; year: number | null;
+  doi: string | null; pmid: string | null; oaUrl: string | null; oaIsPdf: boolean; tags?: Tag[]; titleId?: string }) {
+  const authors = authorLine(props.authors, t.paper.etAl);
+  return (
+    <>
+      <p class="kicker">{props.kicker}</p>
+      {props.tags?.length ? <TagList tags={props.tags} /> : null}
+      <h1 id={props.titleId}>{props.title ?? t.share.noTitle}</h1>
+      {authors || props.journal || props.year ? (
+        <p class="pmeta">
+          {authors}
+          {authors && (props.journal || props.year) ? ' \u00B7 ' : ''}
+          {props.journal ? <em>{props.journal}</em> : null}
+          {props.journal && props.year ? ' \u00B7 ' : ''}
+          {props.year ?? ''}
+        </p>
+      ) : null}
+      {props.pmid || props.doi || props.oaUrl ? (
+        <div class="plinks">
+          {props.pmid ? <a class="lp press" href={`https://pubmed.ncbi.nlm.nih.gov/${props.pmid}/`} rel="noopener noreferrer" target="_blank">{t.paper.pubmed} ↗</a> : null}
+          {props.doi ? <a class="lp press" href={`https://doi.org/${props.doi}`} rel="noopener noreferrer" target="_blank">{t.paper.publisher} ↗</a> : null}
+          {props.oaUrl ? <a class="lp pdf press" href={props.oaUrl} rel="noopener noreferrer" target="_blank">{props.oaIsPdf ? t.paper.freeFullTextDownload : t.paper.freeFullText} ↗</a> : null}
+        </div>
+      ) : null}
+    </>
   );
 }
 
@@ -277,9 +316,13 @@ export function PreviewPage(props: {
   const needsTitle = !ref.title;
   const hasErrors = Object.keys(errors).length > 0;
   return (
-    <Page title={t.share.previewTitle} script>
-      <h1 class="display">{t.share.previewTitle}</h1>
-      <p class="muted">{t.share.previewIntro}</p>
+    <Page title={t.share.previewTitle} hero={
+      <>
+        <HeroRef kicker={t.share.previewTitle} title={ref.title} authors={ref.authors} journal={ref.journal} year={ref.year}
+          doi={ref.doi} pmid={ref.pmid} oaUrl={ref.oaUrl} oaIsPdf={ref.oaIsPdf} />
+        <p class="pshared">{t.share.previewIntro}</p>
+      </>
+    }>
       {hasErrors ? <p class="error" role="alert">{t.share.errors.fixBelow}</p> : null}
       {props.noContact ? <p class="notice">{t.share.noContact}</p> : null}
       {props.notFound ? <p class="notice">{t.share.notFound}</p> : null}
@@ -292,11 +335,7 @@ export function PreviewPage(props: {
           </form>
         </div>
       ) : null}
-      <article class="card" aria-label={ref.title ?? t.share.noTitle}>
-        <RefSummary title={ref.title} authors={ref.authors} journal={ref.journal} year={ref.year} />
-        <Links doi={ref.doi} pmid={ref.pmid} oaUrl={ref.oaUrl} oaIsPdf={ref.oaIsPdf} />
-      </article>
-      <form method="post" action="/share/save" class="card" id="share-form" novalidate>
+      <form method="post" action="/share/save" class="fform" id="share-form" novalidate>
         <input type="hidden" name="doi" value={ref.doi ?? ''} />
         <input type="hidden" name="pmid" value={ref.pmid ?? ''} />
         {needsTitle ? (
@@ -330,17 +369,16 @@ export function DuplicatePage(props: {
   const date = formatDate(p.added_at);
   const errors = props.errors ?? {};
   return (
-    <Page title={t.share.duplicateTitle} script>
-      <h1 class="display">{t.share.duplicateTitle}</h1>
-      <p class="notice" role="status">{p.added_by_name ? t.share.duplicate(p.added_by_name, date) : t.share.duplicateUnknown(date)} {t.share.addIntro}</p>
+    <Page title={t.share.duplicateTitle} hero={
+      <>
+        <HeroRef kicker={t.share.duplicateTitle} title={p.title} authors={p.authors} journal={p.journal} year={p.year} tags={p.tags}
+          doi={p.doi} pmid={p.pmid} oaUrl={p.oa_url} oaIsPdf={p.oa_is_pdf === 1} />
+        <p class="pshared" role="status">{p.added_by_name ? t.share.duplicate(p.added_by_name, date) : t.share.duplicateUnknown(date)} {t.share.addIntro}</p>
+      </>
+    }>
       {props.flash ? <p class="notice" role="status">{props.flash}</p> : null}
       {Object.keys(errors).length ? <p class="error" role="alert">{t.share.errors.fixBelow}</p> : null}
-      <article class="card">
-        <TagList tags={p.tags} />
-        <RefSummary title={p.title} authors={p.authors} journal={p.journal} year={p.year} />
-        <Links doi={p.doi} pmid={p.pmid} oaUrl={p.oa_url} oaIsPdf={p.oa_is_pdf === 1} />
-      </article>
-      <form method="post" action={`/papers/${p.id}/add`} class="card" id="share-form" novalidate>
+      <form method="post" action={`/papers/${p.id}/add`} class="fform" id="share-form" novalidate>
         <Pickers form={props.form} people={props.people} tags={props.tags} errors={errors} suggestions={props.suggestions ?? []}
           lockedTagIds={p.tags.map((x) => x.id)} action={`/papers/${p.id}/add`} />
         <div class="row">
@@ -543,6 +581,12 @@ const paperCss = `
 .back{align-self:flex-start;display:inline-flex;align-items:center;min-height:44px;font-size:13px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);text-decoration:none}
 .back:hover{color:var(--ink)}
 .phero h1{margin:0;font-family:'Bricolage Grotesque',sans-serif;font-variation-settings:'wght' 760;font-size:clamp(30px,4.4vw,52px);line-height:1.04;letter-spacing:-0.03em;text-wrap:balance}
+.kicker{margin:0;font-size:13px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.fbody{max-width:1280px;margin:0 auto;padding:16px 32px 72px;display:flex;flex-direction:column;gap:18px}
+.fbody>*{max-width:820px}
+.fform{display:flex;flex-direction:column;gap:14px}
+.fform .row{margin-top:6px}
+@media (max-width:640px){.fbody{padding:12px 20px 56px}}
 .pmeta{font-size:17px;line-height:1.5;color:var(--ink)}
 .pshared{font-size:15px;color:var(--muted)}
 .pnote{align-self:flex-start;max-width:640px;background:var(--card);border-radius:18px 18px 18px 4px;padding:12px 16px;line-height:1.5}
