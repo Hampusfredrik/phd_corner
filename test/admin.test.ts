@@ -149,3 +149,11 @@ describe('invite link', () => {
     expect(await q('SELECT * FROM settings')).toHaveLength(0);
   });
 });
+
+describe('without the settings table', () => {
+  it('falls back to the INVITE_TOKEN secret, so the site keeps working', async () => {
+    const { activeInviteToken } = await import('../src/auth/invite.ts');
+    const broken = { ...env, DB: { prepare: () => ({ first: () => Promise.reject(new Error('D1_ERROR: no such table: settings: SQLITE_ERROR')) }) } as unknown as D1Database };
+    expect(await activeInviteToken(broken)).toBe(env.INVITE_TOKEN);
+  });
+});
