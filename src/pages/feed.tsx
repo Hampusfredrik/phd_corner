@@ -1,7 +1,7 @@
 import { raw } from 'hono/html';
 import { Layout } from './layout.tsx';
 import { t } from '../strings.ts';
-import { TAG_KINDS, type FeedPaper, type Person, type Tag } from '../db/queries.ts';
+import { TAG_KINDS, type FeedPaper, type Person, type ResearchGroup, type Tag } from '../db/queries.ts';
 import { authorLine } from '../lookup/types.ts';
 import { searchText } from '../lib/search.ts';
 import { Blobs, ThemeToggle, Wave, heroCss } from './hero.tsx';
@@ -78,6 +78,7 @@ a:hover{opacity:.85}
 .mark.topic{background:var(--c)}
 .mark.method{box-sizing:border-box;border:2.5px solid var(--c)}
 .mark.type{border-radius:4px;background:var(--line)}
+.mark.group{border-radius:3px;background:var(--muted)}
 .feed{flex:999 1 560px;min-width:0;display:flex;flex-direction:column;gap:18px}
 .feedhead{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
 .feedhead h2{margin:0;font-family:'Bricolage Grotesque',sans-serif;font-variation-settings:'wght' 750;font-size:34px;letter-spacing:-0.025em}
@@ -91,6 +92,7 @@ a:hover{opacity:.85}
 .tpill{font-size:12px;font-weight:600;border-radius:999px;padding:5px 12px;background:var(--c);color:var(--onTopic)}
 .who{font-size:13px;color:var(--muted)}
 .who strong{font-weight:600;color:var(--ink)}
+.fbtn{display:inline-flex;align-items:center;gap:6px}
 .newpill{margin-left:auto;font-size:12px;font-weight:600;border-radius:999px;padding:4px 11px;color:var(--onAccent);background:var(--accent)}
 .card h3{margin:0;font-family:'Bricolage Grotesque',sans-serif;font-variation-settings:'wght' 620;font-size:22px;line-height:1.25;letter-spacing:-0.01em}
 .meta{font-size:14px;color:var(--muted)}
@@ -102,10 +104,10 @@ a:hover{opacity:.85}
 .lp{display:inline-flex;align-items:center;min-height:44px;font-size:13px;font-weight:600;text-decoration:none;border-radius:999px;padding:0 14px;background:var(--soft);color:var(--ink)}
 .lp.pdf{background:var(--pdf);color:var(--onTopic)}
 .read{display:inline-flex;align-items:center;gap:6px;min-height:44px;border-radius:999px;padding:0 14px;font-size:13px;font-weight:600;border:1.5px solid var(--line);background:transparent;color:var(--ink)}
-.later{display:inline-flex;align-items:center;gap:6px;min-height:44px;border-radius:999px;padding:0 14px;font-size:13px;font-weight:600;border:1.5px solid var(--line);background:transparent;color:var(--ink)}
-.later[aria-pressed=true]{border-color:var(--ink)}
-.later[aria-pressed=true] .bm path{fill:currentColor}
-.later .bm{display:inline-flex}
+button.later{display:inline-flex;align-items:center;gap:6px;min-height:44px;border-radius:999px;padding:0 14px;font-size:13px;font-weight:600;border:1.5px solid var(--line);background:transparent;color:var(--ink)}
+button.later[aria-pressed=true]{border-color:var(--ink)}
+button.later[aria-pressed=true] .bm path{fill:currentColor}
+button.later .bm{display:inline-flex}
 .mark.later{border-radius:2px;width:8px;height:11px;background:var(--ink);clip-path:polygon(0 0,100% 0,100% 100%,50% 72%,0 100%)}
 .read[aria-pressed=true]{border-color:var(--accent);background:var(--accent);color:var(--onAccent)}
 .actions form{display:flex;align-items:center}
@@ -134,6 +136,7 @@ footer{display:flex;gap:16px;align-items:center;flex-wrap:wrap;font-size:14px;co
 .welcome h2:focus{outline:none}
 .welcome p{margin:0;line-height:1.55}
 .welcome label{font-weight:600;font-size:14px;margin-top:6px}
+.welcome textarea{font:inherit;color:var(--ink);background:var(--card);border:1.5px solid var(--line);border-radius:12px;padding:8px 10px;width:100%;resize:vertical}
 .welcome select,.welcome input{font:inherit;color:var(--ink);background:var(--card);border:1.5px solid var(--line);border-radius:12px;padding:8px 10px;min-height:44px;width:100%}
 .wfield{display:flex;flex-direction:column;gap:6px}
 .wbuttons{display:flex;flex-wrap:wrap;gap:10px;margin-top:6px}
@@ -151,10 +154,30 @@ footer a{display:inline-flex;align-items:center;min-height:44px;font-weight:600}
 }
 `;
 
+/** The optional research group, under a name list. The script fills in the chosen person's group. */
+function GroupFields(props: { prefix: string; groups: ResearchGroup[] }) {
+  const id = props.prefix + '-group';
+  return (
+    <div class="wfield">
+      <label for={id}>{t.groups.label}</label>
+      <select id={id}>
+        <option value="">{t.groups.none}</option>
+        {props.groups.map((g) => <option value={String(g.id)}>{g.name}</option>)}
+        <option value="new">{t.groups.addNew}</option>
+      </select>
+      <div id={`${id}-new-field`} class="wfield" hidden>
+        <label for={`${id}-new`}>{t.groups.newLabel}</label>
+        <input id={`${id}-new`} type="text" maxlength={60} autocomplete="organization" />
+      </div>
+    </div>
+  );
+}
+
 export interface FeedProps {
   papers: FeedPaper[];
   tags: Tag[];
   people: Person[];
+  groups: ResearchGroup[];
   now: number;
   flash?: string;
   input?: string;
@@ -165,12 +188,15 @@ export interface FeedProps {
 }
 
 export function FeedPage(props: FeedProps) {
-  const { papers, tags, people } = props;
+  const { papers, tags, people, groups } = props;
   const counts = new Map<number, number>();
+  const groupCounts = new Map<number, number>();
+  for (const p of papers) if (p.added_by_group_id) groupCounts.set(p.added_by_group_id, (groupCounts.get(p.added_by_group_id) ?? 0) + 1);
   for (const p of papers) for (const tag of p.tags) counts.set(tag.id, (counts.get(tag.id) ?? 0) + 1);
   const config = {
     strings: t.feed.client,
-    people: people.map((p) => ({ id: p.id, name: p.name })),
+    people: people.map((p) => ({ id: p.id, name: p.name, group: p.group_id })),
+    groups: groups.map((g) => ({ id: g.id, name: g.name })),
     me: props.me ?? null,
   };
   const pCount = (n: number) => (n === 1 ? t.feed.client.count.one : t.feed.client.count.other).replace('{n}', String(n));
@@ -183,6 +209,10 @@ export function FeedPage(props: FeedProps) {
           <div class="topbar">
             <span class="logo">{t.siteName}</span>
             <span class="grow"></span>
+            <button type="button" class="softbtn press fbtn" id="feedback-open" hidden>
+              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"></path></svg>
+              {t.feedback.open}
+            </button>
             <div class="me" id="me" hidden>
               <span id="me-show" hidden>
                 {t.feed.postingAs} <strong id="me-name"></strong> ·{' '}
@@ -201,6 +231,7 @@ export function FeedPage(props: FeedProps) {
                   <input id="me-new" type="text" maxlength={40} autocomplete="name" aria-describedby="me-error" />
                   <p id="me-error" class="me-error" role="alert" hidden></p>
                 </div>
+                <GroupFields prefix="me" groups={groups} />
                 <button type="submit" class="softbtn press">{t.feed.saveName}</button>
               </form>
             </div>
@@ -253,6 +284,16 @@ export function FeedPage(props: FeedProps) {
                 </div>
               );
             })}
+            {groups.some((g) => groupCounts.get(g.id)) ? (
+              <div class="fgroup" role="group" aria-labelledby="fg-groups">
+                <div class="ftitle" id="fg-groups">{t.groups.filterTitle}</div>
+                {groups.filter((g) => groupCounts.get(g.id)).map((g) => (
+                  <button type="button" class="filter press" data-tag={`g${g.id}`} data-name={g.name} aria-pressed="false">
+                    <span class="mark group" aria-hidden="true"></span>{g.name}<span class="n">{groupCounts.get(g.id)}</span>
+                  </button>
+                ))}
+              </div>
+            ) : null}
           </nav>
 
           <main class="feed" id="main">
@@ -308,9 +349,25 @@ export function FeedPage(props: FeedProps) {
             <input id="welcome-new" type="text" maxlength={40} autocomplete="name" aria-describedby="welcome-error" />
           </div>
           <p id="welcome-error" class="me-error" role="alert" hidden></p>
+          <GroupFields prefix="welcome" groups={groups} />
           <div class="wbuttons">
             <button type="submit" class="wsave press">{t.welcome.save}</button>
             <button type="button" class="softbtn press" id="welcome-later">{t.welcome.notNow}</button>
+          </div>
+        </form>
+      </dialog>
+      <dialog id="feedback" class="welcome" aria-labelledby="feedback-title">
+        <form id="feedback-form" novalidate>
+          <h2 id="feedback-title" tabindex={-1} autofocus>{t.feedback.title}</h2>
+          <p>{t.feedback.intro}</p>
+          <label for="feedback-body">{t.feedback.bodyLabel}</label>
+          <textarea id="feedback-body" maxlength={2000} rows={5} aria-describedby="feedback-error"></textarea>
+          <label for="feedback-name">{t.feedback.nameLabel}</label>
+          <input id="feedback-name" type="text" maxlength={40} autocomplete="name" />
+          <p id="feedback-error" class="me-error" role="alert" hidden></p>
+          <div class="wbuttons">
+            <button type="submit" class="wsave press">{t.feedback.send}</button>
+            <button type="button" class="softbtn press" id="feedback-cancel">{t.feedback.cancel}</button>
           </div>
         </form>
       </dialog>
@@ -329,11 +386,11 @@ function Card(props: { paper: FeedPaper }) {
   const metaParts = [authors, p.journal, p.year ? String(p.year) : ''].filter(Boolean);
   const missing = p.authors.length === 0 || !p.journal || !p.year;
   return (
-    <article class="card" id={`paper-${p.id}`} data-id={String(p.id)} data-tags={p.tags.map((x) => x.id).join(',')} data-added={String(p.added_at)} data-readers={p.readers.join(',')} data-later={p.later.join(',')} data-by={p.added_by ? String(p.added_by) : ''} data-search={searchText(p)} aria-labelledby={`pt-${p.id}`}>
+    <article class="card" id={`paper-${p.id}`} data-id={String(p.id)} data-tags={p.tags.map((x) => x.id).join(',')} data-added={String(p.added_at)} data-readers={p.readers.join(',')} data-later={p.later.join(',')} data-by={p.added_by ? String(p.added_by) : ''} data-group={p.added_by_group_id ? String(p.added_by_group_id) : ''} data-search={searchText(p)} aria-labelledby={`pt-${p.id}`}>
       <div class="row1">
         {topics.map((tag) => <span class="tpill tc" style={tagStyle(tag)}>{tag.name}</span>)}
         <span class="who">
-          {p.added_by_name ? <><strong>{p.added_by_name}</strong> · </> : null}
+          {p.added_by_name ? <><strong>{p.added_by_name}</strong>{p.added_by_group ? <span class="grp"> ({p.added_by_group})</span> : null} · </> : null}
           <time datetime={new Date(p.added_at).toISOString()} data-ms={String(p.added_at)}>{formatDate(p.added_at)}</time>
         </span>
         <span class="newpill" hidden>{t.feed.newPill}</span>

@@ -89,7 +89,7 @@ describe('feed page', () => {
     const html = await feed();
     const json = html.match(/<script type="application\/json" id="pc-config">(.*?)<\/script>/)![1]!;
     expect(json).not.toContain('</script>');
-    expect(JSON.parse(json).people).toContainEqual({ id: 3, name: '</script><b>x' });
+    expect(JSON.parse(json).people).toContainEqual({ id: 3, name: '</script><b>x', group: null });
   });
 
   it('shows the empty state without papers', async () => {

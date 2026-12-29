@@ -1,6 +1,6 @@
 import { Layout } from './layout.tsx';
 import { t } from '../strings.ts';
-import { TAG_KINDS, type Paper, type Person, type Tag } from '../db/queries.ts';
+import { TAG_KINDS, type Paper, type Person, type Tag, type Feedback, type ResearchGroup } from '../db/queries.ts';
 import { TAG_PALETTE } from '../design/palette.ts';
 import { formatDate } from './share.tsx';
 
@@ -53,6 +53,8 @@ export interface AdminProps {
   tags: (Tag & { uses: number })[];
   people: (Person & { papers: number })[];
   papers: Paper[];
+  groups: ResearchGroup[];
+  feedback: Feedback[];
   inviteLink: string;
   inviteChangedAt: number | null;
   flash?: string;
@@ -76,13 +78,28 @@ export function AdminPage(props: AdminProps) {
         {props.error ? <p class="error" role="alert">{props.error}</p> : null}
         <nav aria-label={a.title}>
           <ul>
+            <li><a href="#feedback">{a.sections.feedback} ({props.feedback.length})</a></li>
             <li><a href="#tags">{a.sections.tags}</a></li>
             <li><a href="#people">{a.sections.people}</a></li>
+            <li><a href="#groups">{a.sections.groups}</a></li>
             <li><a href="#papers">{a.sections.papers}</a></li>
             <li><a href="#invite">{a.sections.invite}</a></li>
             <li><a href="#passwords">{a.sections.passwords}</a></li>
           </ul>
         </nav>
+
+        <section class="card" id="feedback" aria-labelledby="feedback-h">
+          <h2 id="feedback-h" class="display">{a.sections.feedback}</h2>
+          {props.feedback.length === 0 ? <p class="muted">{a.noFeedback}</p> : props.feedback.map((f) => (
+            <div class="item" id={`feedback-${f.id}`}>
+              <p class="muted"><strong>{f.name ?? a.noName}</strong> · {formatDate(f.created_at)}</p>
+              <p style="white-space:pre-line">{f.body}</p>
+              <form method="post" action={`/admin/feedback/${f.id}/delete`}>
+                <button class="btn secondary press" type="submit">{a.deleteFeedback}</button>
+              </form>
+            </div>
+          ))}
+        </section>
 
         <section class="card" id="tags" aria-labelledby="tags-h">
           <h2 id="tags-h" class="display">{a.sections.tags}</h2>
@@ -135,7 +152,7 @@ export function AdminPage(props: AdminProps) {
           <h2 id="people-h" class="display">{a.sections.people}</h2>
           {props.people.map((p) => (
             <div class="item" id={`person-${p.id}`}>
-              <h3>{p.name} <span class="muted">· {a.papersUsed(p.papers)}</span></h3>
+              <h3>{p.name} <span class="muted">· {a.papersUsed(p.papers)}{p.group_id ? ` · ${props.groups.find((g) => g.id === p.group_id)?.name ?? ''}` : ''}</span></h3>
               <div class="row">
                 <form method="post" action={`/admin/people/${p.id}/rename`}>
                   <label>{a.name}<input type="text" name="name" value={p.name} maxlength={40} required /></label>
@@ -152,6 +169,25 @@ export function AdminPage(props: AdminProps) {
                     <button class="btn secondary press" type="submit">{a.merge}</button>
                   </form>
                 ) : null}
+              </div>
+            </div>
+          ))}
+        </section>
+
+        <section class="card" id="groups" aria-labelledby="groups-h">
+          <h2 id="groups-h" class="display">{a.sections.groups}</h2>
+          {props.groups.length === 0 ? <p class="muted">{a.noGroups}</p> : props.groups.map((g) => (
+            <div class="item" id={`group-${g.id}`}>
+              <h3>{g.name} <span class="muted">· {a.members(g.members)}</span></h3>
+              <div class="row">
+                <form method="post" action={`/admin/groups/${g.id}/rename`}>
+                  <label>{a.name}<input type="text" name="name" value={g.name} maxlength={60} required /></label>
+                  <button class="btn secondary press" type="submit">{a.rename}</button>
+                </form>
+                <form method="post" action={`/admin/groups/${g.id}/delete`}>
+                  <button class="btn secondary press" type="submit" aria-describedby={`gdel-${g.id}`}>{a.deleteGroup}</button>
+                  <span class="hint" id={`gdel-${g.id}`}> {a.deleteGroupHint}</span>
+                </form>
               </div>
             </div>
           ))}

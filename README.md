@@ -124,6 +124,12 @@ again after deploying (phase 5). What protects the site most:
 - **Welcome box**: the first time someone opens the feed in a browser, a box explains that there
   are no accounts and how names work, and lets them pick their name. "How this site works" at the
   bottom of the feed opens it again.
+- **Research groups** (optional): when picking a name in the welcome box or under "Posting as",
+  people can also pick or add their research group (table `research_groups`, `people.group_id`).
+  The group shows next to the name, and "Research groups" in the side list filters the feed (and
+  the exports) to papers shared by its members. The admin can rename or delete groups.
+- **Feedback**: the "Feedback" button at the top of the feed sends a message, with an optional
+  name, to the admin page (table `feedback`).
 - **Read later**: a button on every card, saved under the chosen name (table `read_later`). "My
   read later" in the side list shows that person's papers. Marking a paper "Read it" takes it off
   the list. Like everything done in a name, others in the group could see it in principle.

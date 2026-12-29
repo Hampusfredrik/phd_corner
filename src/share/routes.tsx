@@ -2,7 +2,7 @@ import type { Context, Hono } from 'hono';
 import type { AppEnv } from '../env.ts';
 import { t } from '../strings.ts';
 import { parseInput } from '../lib/identifiers.ts';
-import { feedPapers, findPaperByIds, getPaper, listPeople, listTags, type Paper } from '../db/queries.ts';
+import { feedPapers, findPaperByIds, getPaper, listPeople, listTags, type Paper, listGroups } from '../db/queries.ts';
 import { lookupReference, type Identifier } from '../lookup/index.ts';
 import { emptyReference } from '../lookup/types.ts';
 import { checkForm, readForm, type CheckOptions, type FormBody, type ShareForm } from './form.ts';
@@ -27,9 +27,9 @@ function blankForm(): ShareForm {
 const DOI_SHAPE = /^10\.\d{4,9}\/\S+$/;
 
 async function home(c: Context<AppEnv>, extra: { flash?: string; input?: string; error?: string; me?: number } = {}, status: 200 | 400 = 200) {
-  const [papers, tags, people] = await Promise.all([feedPapers(c.env.DB), listTags(c.env.DB), listPeople(c.env.DB)]);
+  const [papers, tags, people, groups] = await Promise.all([feedPapers(c.env.DB), listTags(c.env.DB), listPeople(c.env.DB), listGroups(c.env.DB)]);
   const feedToken = (c.env.FEED_TOKEN ?? '').length >= 32 ? c.env.FEED_TOKEN : null;
-  return c.html(<FeedPage papers={papers} tags={tags} people={people} now={Date.now()} feedToken={feedToken} {...extra} />, status);
+  return c.html(<FeedPage papers={papers} tags={tags} people={people} groups={groups} now={Date.now()} feedToken={feedToken} {...extra} />, status);
 }
 
 async function duplicatePage(c: Context<AppEnv>, paper: Paper, extra: { form?: ShareForm; errors?: Record<string, string>; suggestions?: Parameters<typeof DuplicatePage>[0]['suggestions']; flash?: string } = {}, status: 200 | 409 | 422 = 409) {

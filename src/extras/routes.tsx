@@ -33,9 +33,13 @@ function paperId(c: Context<AppEnv>): number | null {
 
 /** The papers the feed shows for ?tag=<id>&q=<words> (the same rules as public/feed.js). */
 export function filterPapers<P extends Paper>(papers: P[], tag: string | undefined, q: string | undefined): P[] {
+  // "g<id>": papers shared by someone in that research group.
+  const groupId = tag?.startsWith('g') ? Number(tag.slice(1)) : NaN;
   const tagId = Number(tag);
   return papers.filter(
-    (p) => (!tag || tag === 'all' || p.tags.some((x) => x.id === tagId)) && (!q || matchesQuery(searchText(p), q)),
+    (p) =>
+      (!tag || tag === 'all' || (Number.isInteger(groupId) ? p.added_by_group_id === groupId : p.tags.some((x) => x.id === tagId))) &&
+      (!q || matchesQuery(searchText(p), q)),
   );
 }
 

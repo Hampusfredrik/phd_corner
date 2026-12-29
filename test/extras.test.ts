@@ -31,7 +31,7 @@ const get = (path: string) => call(path, { headers: { Cookie: cookie } });
 function paper(over: Partial<Paper> = {}): Paper {
   return {
     id: 1, doi: '10.1/a', pmid: '111', title: 'A title', authors: [], journal: null, year: null, abstract: null,
-    oa_url: null, oa_is_pdf: 0, note: null, added_by: null, added_at: Date.UTC(2026, 11, 29, 12), updated_at: 0, added_by_name: null, tags: [],
+    oa_url: null, oa_is_pdf: 0, note: null, added_by: null, added_at: Date.UTC(2026, 11, 29, 12), updated_at: 0, added_by_name: null, added_by_group: null, added_by_group_id: null, tags: [],
     ...over,
   };
 }

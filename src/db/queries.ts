@@ -7,6 +7,34 @@ export interface Person {
   id: number;
   name: string;
   colour: string;
+  /** Optional research group. */
+  group_id: number | null;
+}
+
+export interface ResearchGroup {
+  id: number;
+  name: string;
+  /** People in the group. */
+  members: number;
+}
+
+export async function listGroups(db: D1Database): Promise<ResearchGroup[]> {
+  const { results } = await db
+    .prepare('SELECT g.id, g.name, (SELECT count(*) FROM people pe WHERE pe.group_id = g.id) AS members FROM research_groups g ORDER BY g.name COLLATE NOCASE')
+    .all<ResearchGroup>();
+  return results;
+}
+
+export interface Feedback {
+  id: number;
+  body: string;
+  name: string | null;
+  created_at: number;
+}
+
+export async function listFeedback(db: D1Database): Promise<Feedback[]> {
+  const { results } = await db.prepare('SELECT id, body, name, created_at FROM feedback ORDER BY created_at DESC, id DESC').all<Feedback>();
+  return results;
 }
 
 export interface Tag {
@@ -33,6 +61,8 @@ export interface PaperRow {
   added_at: number;
   updated_at: number;
   added_by_name: string | null;
+  added_by_group: string | null;
+  added_by_group_id: number | null;
 }
 
 export interface Paper extends Omit<PaperRow, 'authors_json'> {
@@ -41,7 +71,7 @@ export interface Paper extends Omit<PaperRow, 'authors_json'> {
 }
 
 export async function listPeople(db: D1Database): Promise<Person[]> {
-  const { results } = await db.prepare('SELECT id, name, colour FROM people ORDER BY name COLLATE NOCASE').all<Person>();
+  const { results } = await db.prepare('SELECT id, name, colour, group_id FROM people ORDER BY name COLLATE NOCASE').all<Person>();
   return results;
 }
 
@@ -53,8 +83,8 @@ export async function listTags(db: D1Database): Promise<Tag[]> {
 }
 
 const PAPER_SELECT = `SELECT p.id, p.doi, p.pmid, p.title, p.authors_json, p.journal, p.year, p.abstract, p.oa_url, p.oa_is_pdf, p.note,
-  p.added_by, p.added_at, p.updated_at, pe.name AS added_by_name
-  FROM papers p LEFT JOIN people pe ON pe.id = p.added_by`;
+  p.added_by, p.added_at, p.updated_at, pe.name AS added_by_name, rg.name AS added_by_group, rg.id AS added_by_group_id
+  FROM papers p LEFT JOIN people pe ON pe.id = p.added_by LEFT JOIN research_groups rg ON rg.id = pe.group_id`;
 
 function parseAuthors(json: string): Author[] {
   try {

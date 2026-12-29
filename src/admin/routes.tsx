@@ -2,13 +2,14 @@ import type { Context, Hono } from 'hono';
 import { deleteCookie, setCookie } from 'hono/cookie';
 import type { AppEnv } from '../env.ts';
 import { t } from '../strings.ts';
-import { allPapers, getPaper, listPeople, listTags } from '../db/queries.ts';
+import { allPapers, getPaper, listFeedback, listGroups, listPeople, listTags } from '../db/queries.ts';
 import { cleanName, nameKey } from '../lib/names.ts';
 import { TAG_PALETTE } from '../design/palette.ts';
 import { AdminPage } from '../pages/admin.tsx';
 import { activeInviteToken, rotateInviteToken } from '../auth/invite.ts';
 import { COOKIE_NAMES, cookieOptions, createSessionValue } from '../auth/session.ts';
 import { NAME_MAX, NOTE_MAX, TITLE_MAX } from '../share/form.ts';
+import { GROUP_MAX } from '../share/api.ts';
 
 /** Everything here sits behind the admin session check in app.tsx (and the group session check). */
 
@@ -36,7 +37,7 @@ function isUnique(err: unknown): boolean {
 export function adminRoutes(app: Hono<AppEnv>): void {
   app.get('/admin', async (c) => {
     const db = c.env.DB;
-    const [tags, people, papers, uses, posted, invite, setting] = await Promise.all([
+    const [tags, people, papers, uses, posted, invite, setting, groups, feedback] = await Promise.all([
       listTags(db),
       listPeople(db),
       allPapers(db),
@@ -44,6 +45,8 @@ export function adminRoutes(app: Hono<AppEnv>): void {
       db.prepare('SELECT added_by, count(*) AS n FROM papers WHERE added_by IS NOT NULL GROUP BY added_by').all<{ added_by: number; n: number }>(),
       activeInviteToken(c.env),
       db.prepare("SELECT updated_at FROM settings WHERE key = 'invite_token'").first<{ updated_at: number }>(),
+      listGroups(db),
+      listFeedback(db),
     ]);
     const useMap = new Map(uses.results.map((r) => [r.tag_id, r.n]));
     const postMap = new Map(posted.results.map((r) => [r.added_by, r.n]));
@@ -54,6 +57,8 @@ export function adminRoutes(app: Hono<AppEnv>): void {
         tags={tags.map((x) => ({ ...x, uses: useMap.get(x.id) ?? 0 }))}
         people={people.map((p) => ({ ...p, papers: postMap.get(p.id) ?? 0 }))}
         papers={papers}
+        groups={groups}
+        feedback={feedback}
         inviteLink={`${new URL(c.req.url).origin}/join/${invite}`}
         inviteChangedAt={setting?.updated_at ?? null}
         flash={flash}
@@ -178,6 +183,37 @@ export function adminRoutes(app: Hono<AppEnv>): void {
       );
     }
     return back(c, `paper-${paper.id}`, {});
+  });
+
+  // --- Research groups ---------------------------------------------------------------------------
+  app.post('/admin/groups/:id/rename', async (c) => {
+    const id = idParam(c);
+    const name = cleanName(text((await c.req.parseBody()).name));
+    if (!id) return c.text(t.errors.notFound, 404);
+    if (!name || name.length > GROUP_MAX) return back(c, `group-${id}`, { error: 'nameEmpty' });
+    try {
+      await c.env.DB.prepare('UPDATE research_groups SET name = ?, name_key = ? WHERE id = ?').bind(name, nameKey(name), id).run();
+    } catch (err) {
+      if (isUnique(err)) return back(c, `group-${id}`, { error: 'nameTaken' });
+      throw err;
+    }
+    return back(c, `group-${id}`, {});
+  });
+
+  app.post('/admin/groups/:id/delete', async (c) => {
+    const id = idParam(c);
+    if (!id) return c.text(t.errors.notFound, 404);
+    // ON DELETE SET NULL on people.group_id: members keep their names, without a group.
+    await c.env.DB.prepare('DELETE FROM research_groups WHERE id = ?').bind(id).run();
+    return back(c, 'groups', { done: 'deleted' });
+  });
+
+  // --- Feedback ------------------------------------------------------------------------------------
+  app.post('/admin/feedback/:id/delete', async (c) => {
+    const id = idParam(c);
+    if (!id) return c.text(t.errors.notFound, 404);
+    await c.env.DB.prepare('DELETE FROM feedback WHERE id = ?').bind(id).run();
+    return back(c, 'feedback', { done: 'deleted' });
   });
 
   app.post('/admin/papers/:id/delete', async (c) => {

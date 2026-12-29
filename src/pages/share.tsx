@@ -30,6 +30,16 @@ fieldset{border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:10px
 legend{font-weight:600;font-size:17px;padding:0;margin-bottom:4px}
 .field{display:flex;flex-direction:column;gap:6px}
 .field>label{font-weight:600}
+/* The choices in the share and edit forms: each in its own soft panel, with a clear heading. */
+#share-form{gap:14px}
+.step{display:block;background:var(--soft);border-radius:22px 22px 22px 6px;padding:18px 20px 20px;border:0;margin:0}
+.step > * + *{margin-top:12px}
+.step>legend,.step>.stepl{float:left;width:100%;margin:0;padding:0;font-family:'Bricolage Grotesque',sans-serif;font-variation-settings:'wght' 700;font-size:20px;letter-spacing:-0.01em}
+.step>.stepl{float:none;display:block}
+.step>legend + *{clear:both;padding-top:12px;margin-top:0}
+.step .hint{margin-top:6px}
+.step .pill input + span{background:var(--card)}
+.step.has-error{box-shadow:inset 5px 0 0 #A2492F}
 .hint{font-size:14px;color:var(--muted)}
 .pills{display:flex;flex-wrap:wrap;gap:8px}
 .pill{position:relative;display:inline-flex}
@@ -183,7 +193,7 @@ function Pickers(props: PickerProps) {
   const locked = new Set(props.lockedTagIds ?? []);
   return (
     <>
-      <fieldset>
+      <fieldset class={`step${errors.person ? ' has-error' : ''}`}>
         <legend>{t.share.personLegend}</legend>
         <div class="field">
           <label for="person">{t.share.personLabel}</label>
@@ -205,7 +215,7 @@ function Pickers(props: PickerProps) {
         const ofKind = tags.filter((x) => x.kind === kind);
         const err = kind === 'topic' ? errors.topic : undefined;
         return (
-          <fieldset aria-describedby={`${kind}-hint${err ? ` ${kind}-error` : ''}`}>
+          <fieldset class={`step${err ? ' has-error' : ''}`} aria-describedby={`${kind}-hint${err ? ` ${kind}-error` : ''}`}>
             <legend>{k.legend}</legend>
             <p id={`${kind}-hint`} class="hint">{k.hint}</p>
             <div class="pills">
@@ -240,8 +250,8 @@ function Pickers(props: PickerProps) {
       {errors.tags ? <p class="field-error">{errors.tags}</p> : null}
       {form.confirmed.map((c) => <input type="hidden" name="confirmed" value={c} />)}
 
-      <div class="field">
-        <label for="note">{props.lockedTagIds ? t.share.noteCurrent : t.share.noteLabel}</label>
+      <div class={`field step${errors.note ? ' has-error' : ''}`}>
+        <label for="note" class="stepl">{props.lockedTagIds ? t.share.noteCurrent : t.share.noteLabel}</label>
         <textarea id="note" name="note" maxlength={NOTE_MAX} aria-describedby={`note-hint${errors.note ? ' note-error' : ''}`}>{form.note}</textarea>
         <p id="note-hint" class="hint">{t.share.noteHint}</p>
         <Err id="note-error" text={errors.note} />
@@ -290,8 +300,8 @@ export function PreviewPage(props: {
         <input type="hidden" name="doi" value={ref.doi ?? ''} />
         <input type="hidden" name="pmid" value={ref.pmid ?? ''} />
         {needsTitle ? (
-          <div class="field">
-            <label for="title">{t.share.titleLabel}</label>
+          <div class={`field step${errors.title ? ' has-error' : ''}`}>
+            <label for="title" class="stepl">{t.share.titleLabel}</label>
             <input id="title" type="text" name="title" value={form.title} maxlength={500} required aria-describedby={`title-hint${errors.title ? ' title-error' : ''}`} />
             <p id="title-hint" class="hint">{t.share.titleHint}</p>
             <Err id="title-error" text={errors.title} />
@@ -400,7 +410,7 @@ export function PaperPage(props: {
                 {p.year ?? ''}
               </p>
             ) : null}
-            <p class="pshared">{p.added_by_name ? t.paper.sharedBy(p.added_by_name, date) : t.paper.sharedOn(date)}</p>
+            <p class="pshared">{p.added_by_name ? t.paper.sharedBy(p.added_by_group ? `${p.added_by_name} (${p.added_by_group})` : p.added_by_name, date) : t.paper.sharedOn(date)}</p>
             {p.note ? <p class="pnote">{`\u201C${p.note}\u201D`}</p> : null}
             {p.pmid || p.doi || p.oa_url ? (
               <div class="plinks">

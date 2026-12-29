@@ -48,6 +48,7 @@
     meChoose.hidden = !!p;
     if (p) meName.textContent = p.name;
     if (meSelect) meSelect.value = p ? String(p.id) : '';
+    fillGroup('me', p ? p.id : '');
     if (meNewField) meNewField.hidden = !meSelect || meSelect.value !== 'new';
   }
   // A message under a name box, read out by screen readers.
@@ -90,6 +91,56 @@
         else showNameError(newInput, errorEl, S.nameFailed);
       });
   }
+  // --- Research group (optional), under each name list --------------------------------------
+  var groups = cfg.groups || [];
+  function groupParts(prefix) {
+    return { select: $(prefix + '-group'), field: $(prefix + '-group-new-field'), input: $(prefix + '-group-new'), error: $(prefix === 'me' ? 'me-error' : 'welcome-error') };
+  }
+  /** Shows the chosen person's group in the group list (or none for a new or no name). */
+  function fillGroup(prefix, personId) {
+    var g = groupParts(prefix);
+    if (!g.select) return;
+    var p = personById(personId);
+    g.select.value = p && p.group ? String(p.group) : '';
+    g.field.hidden = true;
+  }
+  function addGroupOption(group) {
+    ['me', 'welcome'].forEach(function (prefix) {
+      var sel = groupParts(prefix).select;
+      if (!sel) return;
+      for (var i = 0; i < sel.options.length; i++) if (sel.options[i].value === String(group.id)) return;
+      var opt = document.createElement('option');
+      opt.value = String(group.id); opt.textContent = group.name;
+      sel.insertBefore(opt, sel.lastElementChild);
+    });
+  }
+  ['me', 'welcome'].forEach(function (prefix) {
+    var g = groupParts(prefix);
+    if (!g.select) return;
+    g.select.addEventListener('change', function () { g.field.hidden = g.select.value !== 'new'; if (!g.field.hidden) g.input.focus(); });
+  });
+  /** Saves the group chosen under the name list for the current person, if it changed; then done(). */
+  function saveGroup(prefix, done) {
+    var g = groupParts(prefix), p = me();
+    if (!g.select || !p) { done(); return; }
+    var v = g.select.value;
+    if (v !== 'new' && v === (p.group ? String(p.group) : '')) { done(); return; }
+    if (v === 'new' && !g.input.value.trim()) { g.input.focus(); return; }
+    fetch('/api/people/' + p.id + '/group', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(v === 'new' ? { group: 'new', newGroup: g.input.value } : { group: v ? Number(v) : null }),
+    })
+      .then(function (r) { if (!r.ok) return r.json().then(function (j) { throw { message: j.error }; }); return r.json(); })
+      .then(function (res) {
+        if (res.group && !groups.some(function (x) { return x.id === res.group.id; })) { groups.push(res.group); addGroupOption(res.group); }
+        p.group = res.group ? res.group.id : null;
+        g.input.value = '';
+        fillGroup('me', p.id); fillGroup('welcome', p.id);
+        done();
+      })
+      .catch(function (err) { showNameError(g.input, g.error, (err && err.message) || S.groupFailed); });
+  }
+
   function openPanel(open) {
     panel.hidden = !open;
     meChange.setAttribute('aria-expanded', open ? 'true' : 'false');
@@ -101,11 +152,37 @@
     meChange.addEventListener('click', function () { openPanel(panel.hidden); });
     meChoose.addEventListener('click', function () { openPanel(panel.hidden); });
     meNew.addEventListener('input', function () { showNameError(meNew, $('me-error'), ''); });
-    meSelect.addEventListener('change', function () { meNewField.hidden = meSelect.value !== 'new'; if (!meNewField.hidden) meNew.focus(); });
+    meSelect.addEventListener('change', function () { meNewField.hidden = meSelect.value !== 'new'; fillGroup('me', meSelect.value); if (!meNewField.hidden) meNew.focus(); });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !panel.hidden) { openPanel(false); (me() ? meChange : meChoose).focus(); } });
     panel.addEventListener('submit', function (e) {
       e.preventDefault();
-      chooseName(meSelect, meNew, $('me-error'), function () { renderMe(); openPanel(false); syncReads(); syncLater(); apply(); meChange.focus(); });
+      chooseName(meSelect, meNew, $('me-error'), function () {
+        saveGroup('me', function () { renderMe(); openPanel(false); syncReads(); syncLater(); apply(); meChange.focus(); });
+      });
+    });
+  }
+
+  // --- Feedback (for the admin) ---------------------------------------------------------------
+  var fb = $('feedback'), fbOpen = $('feedback-open');
+  if (fb && fbOpen && typeof fb.showModal === 'function') {
+    var fbBody = $('feedback-body'), fbName = $('feedback-name'), fbError = $('feedback-error');
+    fbOpen.hidden = false;
+    fbOpen.addEventListener('click', function () {
+      var p = me();
+      if (p && !fbName.value) fbName.value = p.name;
+      showNameError(fbBody, fbError, '');
+      fb.showModal();
+    });
+    fb.addEventListener('close', function () { fbOpen.focus(); });
+    $('feedback-cancel').addEventListener('click', function () { fb.close(); });
+    fbBody.addEventListener('input', function () { showNameError(fbBody, fbError, ''); });
+    $('feedback-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      if (!fbBody.value.trim()) { showNameError(fbBody, fbError, S.feedbackEmpty); fbBody.focus(); return; }
+      fetch('/api/feedback', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ body: fbBody.value, name: fbName.value }) })
+        .then(function (r) { if (!r.ok) return r.json().then(function (j) { throw { message: j.error }; }); })
+        .then(function () { fbBody.value = ''; fb.close(); say(S.feedbackSent); })
+        .catch(function (err) { showNameError(fbBody, fbError, (err && err.message) || S.feedbackFailed); });
     });
   }
 
@@ -120,6 +197,7 @@
       var p = me();
       wSelect.value = p ? String(p.id) : '';
       wNewField.hidden = wSelect.value !== 'new';
+      fillGroup('welcome', wSelect.value);
       showNameError(wNew, wError, '');
       welcome.showModal();
     };
@@ -132,12 +210,14 @@
       store(WELCOME_KEY, '1');
       if (opener && opener.focus) opener.focus();
     });
-    wSelect.addEventListener('change', function () { wNewField.hidden = wSelect.value !== 'new'; if (!wNewField.hidden) wNew.focus(); });
+    wSelect.addEventListener('change', function () { wNewField.hidden = wSelect.value !== 'new'; fillGroup('welcome', wSelect.value); if (!wNewField.hidden) wNew.focus(); });
     wNew.addEventListener('input', function () { showNameError(wNew, wError, ''); });
     $('welcome-later').addEventListener('click', closeWelcome);
     $('welcome-form').addEventListener('submit', function (e) {
       e.preventDefault();
-      chooseName(wSelect, wNew, wError, function () { renderMe(); syncReads(); syncLater(); apply(); closeWelcome(); });
+      chooseName(wSelect, wNew, wError, function () {
+        saveGroup('welcome', function () { renderMe(); syncReads(); syncLater(); apply(); closeWelcome(); });
+      });
     });
     var howLink = $('how-link');
     if (howLink) { howLink.hidden = false; howLink.addEventListener('click', openWelcome); }
@@ -209,7 +289,10 @@
     cards.forEach(function (c) {
       var tags = (c.getAttribute('data-tags') || '').split(',');
       var text = c.getAttribute('data-search') || '';
-      var inTag = tag === 'all' || (tag === 'later' ? laterOf(c).indexOf(String(mine.id)) !== -1 : tags.indexOf(tag) !== -1);
+      var inTag = tag === 'all'
+        || (tag === 'later' ? laterOf(c).indexOf(String(mine.id)) !== -1
+          : tag.charAt(0) === 'g' ? c.getAttribute('data-group') === tag.slice(1)
+          : tags.indexOf(tag) !== -1);
       var show = inTag && words.every(function (w) { return text.indexOf(w) !== -1; });
       c.hidden = !show;
       if (show) { shown++; if (c.getAttribute('data-new') === '1') { shownNew++; if (!firstNew) firstNew = c; } }
@@ -246,7 +329,7 @@
   filters.forEach(function (b) {
     b.addEventListener('click', function () {
       state.tag = b.getAttribute('data-tag');
-      if (state.tag !== 'all' && state.tag !== 'later') countOpen([state.tag]);
+      if (state.tag !== 'all' && state.tag !== 'later' && state.tag.charAt(0) !== 'g') countOpen([state.tag]);
       apply();
     });
   });
