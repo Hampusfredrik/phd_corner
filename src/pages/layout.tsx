@@ -25,6 +25,7 @@ export function Layout(props: { title: string; css?: string; children: Child }) 
 
 const baseCss = `
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 body{margin:0;min-height:100vh;font-family:'Instrument Sans',system-ui,sans-serif;background:var(--bg);color:var(--ink)}
 a{color:inherit}
 button,input{font:inherit}

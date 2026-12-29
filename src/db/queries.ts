@@ -1,0 +1,101 @@
+import type { Author } from '../lookup/types.ts';
+
+export type TagKind = 'topic' | 'method' | 'type';
+export const TAG_KINDS: readonly TagKind[] = ['topic', 'method', 'type'];
+
+export interface Person {
+  id: number;
+  name: string;
+  colour: string;
+}
+
+export interface Tag {
+  id: number;
+  name: string;
+  kind: TagKind;
+  colour_light: string | null;
+  colour_dark: string | null;
+}
+
+export interface PaperRow {
+  id: number;
+  doi: string | null;
+  pmid: string | null;
+  title: string;
+  authors_json: string;
+  journal: string | null;
+  year: number | null;
+  abstract: string | null;
+  oa_url: string | null;
+  note: string | null;
+  added_by: number | null;
+  added_at: number;
+  updated_at: number;
+  added_by_name: string | null;
+}
+
+export interface Paper extends Omit<PaperRow, 'authors_json'> {
+  authors: Author[];
+  tags: Tag[];
+}
+
+export async function listPeople(db: D1Database): Promise<Person[]> {
+  const { results } = await db.prepare('SELECT id, name, colour FROM people ORDER BY name COLLATE NOCASE').all<Person>();
+  return results;
+}
+
+export async function listTags(db: D1Database): Promise<Tag[]> {
+  const { results } = await db
+    .prepare('SELECT id, name, kind, colour_light, colour_dark FROM tags ORDER BY kind, name COLLATE NOCASE')
+    .all<Tag>();
+  return results;
+}
+
+const PAPER_SELECT = `SELECT p.id, p.doi, p.pmid, p.title, p.authors_json, p.journal, p.year, p.abstract, p.oa_url, p.note,
+  p.added_by, p.added_at, p.updated_at, pe.name AS added_by_name
+  FROM papers p LEFT JOIN people pe ON pe.id = p.added_by`;
+
+function parseAuthors(json: string): Author[] {
+  try {
+    const v = JSON.parse(json);
+    return Array.isArray(v) ? v : [];
+  } catch {
+    return [];
+  }
+}
+
+async function withTags(db: D1Database, rows: PaperRow[]): Promise<Paper[]> {
+  if (rows.length === 0) return [];
+  const ids = rows.map((r) => r.id);
+  const { results } = await db
+    .prepare(
+      `SELECT pt.paper_id, t.id, t.name, t.kind, t.colour_light, t.colour_dark FROM paper_tags pt JOIN tags t ON t.id = pt.tag_id
+       WHERE pt.paper_id IN (${ids.map(() => '?').join(',')}) ORDER BY CASE t.kind WHEN 'topic' THEN 0 WHEN 'method' THEN 1 ELSE 2 END, t.name COLLATE NOCASE`,
+    )
+    .bind(...ids)
+    .all<Tag & { paper_id: number }>();
+  return rows.map(({ authors_json, ...r }) => ({
+    ...r,
+    authors: parseAuthors(authors_json),
+    tags: results.filter((t) => t.paper_id === r.id).map(({ paper_id: _, ...t }) => t),
+  }));
+}
+
+export async function findPaperByIds(db: D1Database, doi: string | null, pmid: string | null): Promise<Paper | null> {
+  if (!doi && !pmid) return null;
+  const row = await db
+    .prepare(`${PAPER_SELECT} WHERE (?1 IS NOT NULL AND p.doi = ?1) OR (?2 IS NOT NULL AND p.pmid = ?2) LIMIT 1`)
+    .bind(doi, pmid)
+    .first<PaperRow>();
+  return row ? ((await withTags(db, [row]))[0] ?? null) : null;
+}
+
+export async function getPaper(db: D1Database, id: number): Promise<Paper | null> {
+  const row = await db.prepare(`${PAPER_SELECT} WHERE p.id = ?`).bind(id).first<PaperRow>();
+  return row ? ((await withTags(db, [row]))[0] ?? null) : null;
+}
+
+export async function recentPapers(db: D1Database, limit = 50): Promise<Paper[]> {
+  const { results } = await db.prepare(`${PAPER_SELECT} ORDER BY p.added_at DESC, p.id DESC LIMIT ?`).bind(limit).all<PaperRow>();
+  return withTags(db, results);
+}

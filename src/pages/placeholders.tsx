@@ -10,21 +10,6 @@ p{margin:0;color:var(--muted);font-size:16px;line-height:1.5}
 .row a{display:inline-flex;align-items:center;min-height:44px;font-weight:600}
 `;
 
-export function HomePlaceholder() {
-  return (
-    <Layout title={t.home.title} css={css}>
-      <main>
-        <h1 class="display">{t.siteName}</h1>
-        <p>{t.home.placeholder}</p>
-        <div class="row">
-          <form method="post" action="/logout"><button class="btn press" type="submit">{t.logout}</button></form>
-          <a href="/admin">{t.admin.loginTitle}</a>
-        </div>
-      </main>
-    </Layout>
-  );
-}
-
 export function AdminPlaceholder() {
   return (
     <Layout title={`${t.admin.loginTitle} · ${t.siteName}`} css={css}>

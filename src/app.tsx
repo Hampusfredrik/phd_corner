@@ -7,7 +7,8 @@ import { COOKIE_NAMES, cookieOptions, createSessionValue, verifySessionValue, ty
 import { clientIp, isLimited, recordFailure, type AttemptKind } from './auth/ratelimit.ts';
 import { stringsEqual } from './lib/bytes.ts';
 import { LoginPage, MessagePage } from './pages/login.tsx';
-import { HomePlaceholder, AdminPlaceholder } from './pages/placeholders.tsx';
+import { AdminPlaceholder } from './pages/placeholders.tsx';
+import { shareRoutes } from './share/routes.tsx';
 
 export const ROBOTS_TXT = 'User-agent: *\nDisallow: /\n';
 
@@ -146,7 +147,7 @@ export function createApp() {
   app.post('/admin/login', async (c) => passwordLogin(c, 'admin'));
 
   // --- Pages (filled in by later phases) ---------------------------------------------------
-  app.get('/', (c) => c.html(<HomePlaceholder />));
+  shareRoutes(app);
   app.get('/admin', (c) => c.html(<AdminPlaceholder />));
 
   // Static files (CSS, JS, icons). Reached only after the session check above.

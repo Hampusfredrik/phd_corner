@@ -7,8 +7,8 @@ only, never PDFs. Access is with one shared group password (or an invite link). 
 It runs on **Cloudflare Workers** (pages and server code) with a **Cloudflare D1** database (SQLite),
 on Cloudflare's free plan.
 
-> Status: phase 1 of 5 (skeleton: database, login, invite link, sessions, no indexing).
-> Sharing, the feed, extras and deploy instructions follow in later phases.
+> Status: phase 2 of 5 (skeleton and sharing). The home page is a plain list for now;
+> the A5 feed design, extras and deploy instructions follow in later phases.
 
 ## Run it locally
 
@@ -84,4 +84,41 @@ again after deploying (phase 5). What protects the site most:
 - `src/auth/`: password hashing, signed cookies and the login rate limit.
 - `src/strings.ts`: all interface text, in one place for a later Swedish translation.
 - `migrations/`: the database schema and the eight starting tags. `seed/dev.sql`: sample data for local use only.
+- `src/lib/identifiers.ts`: turns pasted text (DOI, doi.org or publisher link, PubMed link, PMID) into a DOI or PMID.
+- `src/lookup/`: Crossref, PubMed (NCBI E-utilities) and Unpaywall, each with a 5 second time limit,
+  and a cache per source and identifier in the `lookup_cache` table.
+- `src/share/`: the share form (name, tags with "Did you mean …?", note), saving, and adding tags or a
+  note to a paper that is already shared. Every such change is written to the `edits` table.
+- `src/design/palette.ts`: tag colours. New tags get the next unused one. `test/contrast.test.ts` checks
+  every colour against the brief's four contrast rules.
+
+## Sharing a paper
+
+1. Paste a DOI, a link that contains a DOI, a PubMed link or a PubMed ID, and press **Fetch**.
+2. If the paper is already shared (same DOI or PMID), you see who shared it and when, and can add tags
+   or change the note instead.
+3. Otherwise the server looks the paper up:
+   - **Crossref** for the title, authors, journal, year and abstract;
+   - **PubMed** for the PubMed ID (search `<doi>[doi]`, then the record is checked to have the same DOI);
+   - **Unpaywall** for a free full text.
+   A pasted PMID is looked up in PubMed first, to find the DOI.
+4. Check the reference, pick your name (or "+ Add me"), at least one topic, and any methods and paper
+   types. Type a new tag if one is missing; if it is close to an existing one you are asked
+   "Did you mean …?". Your name is remembered in this browser.
+5. If a source is slow or down, you can still share: type the title yourself. Later, press
+   **Look up details again** on the paper to fill in what is missing.
+
+Every request to these services carries the `CONTACT_EMAIL` address (Crossref's `mailto`, NCBI's
+`email` and `tool`, Unpaywall's `email`), as they ask. Without `CONTACT_EMAIL` no lookups are made.
+Each share makes at most four requests, and answers are cached: found records for 30 days,
+"not found" for one day (PubMed often adds papers some weeks after they appear).
+
+## Tests
+
+```bash
+npm test
+```
+
+The tests use stand-ins for Crossref, NCBI and Unpaywall (`test/mock-apis.ts`), built from the providers'
+documented and recorded response formats. They never contact the real services.
 - Every response has `X-Robots-Tag: noindex`, and `robots.txt` disallows everything.
