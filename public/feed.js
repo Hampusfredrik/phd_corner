@@ -50,6 +50,13 @@
     if (meSelect) meSelect.value = p ? String(p.id) : '';
     if (meNewField) meNewField.hidden = !meSelect || meSelect.value !== 'new';
   }
+  // A message under the name box, read out by screen readers.
+  function showNameError(text) {
+    var el = $('me-error');
+    el.textContent = text;
+    el.hidden = !text;
+    meNew.setAttribute('aria-invalid', text ? 'true' : 'false');
+  }
   function openPanel(open) {
     panel.hidden = !open;
     meChange.setAttribute('aria-expanded', open ? 'true' : 'false');
@@ -60,6 +67,7 @@
     renderMe();
     meChange.addEventListener('click', function () { openPanel(panel.hidden); });
     meChoose.addEventListener('click', function () { openPanel(panel.hidden); });
+    meNew.addEventListener('input', function () { showNameError(''); });
     meSelect.addEventListener('change', function () { meNewField.hidden = meSelect.value !== 'new'; if (!meNewField.hidden) meNew.focus(); });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !panel.hidden) { openPanel(false); (me() ? meChange : meChoose).focus(); } });
     panel.addEventListener('submit', function (e) {
@@ -68,7 +76,11 @@
       if (v && v !== 'new') { store(ME_KEY, v); renderMe(); openPanel(false); syncReads(); meChange.focus(); return; }
       if (v === 'new' && meNew.value.trim()) {
         fetch('/api/people', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: meNew.value }) })
-          .then(function (r) { if (!r.ok) throw new Error(); return r.json(); })
+          .then(function (r) {
+            if (r.status === 409) return r.json().then(function (j) { throw { taken: j.taken }; });
+            if (!r.ok) throw new Error();
+            return r.json();
+          })
           .then(function (p) {
             if (!personById(p.id)) {
               people.push(p);
@@ -78,7 +90,10 @@
             }
             store(ME_KEY, String(p.id)); meNew.value = ''; renderMe(); openPanel(false); syncReads(); meChange.focus();
           })
-          .catch(function () { say(S.nameFailed); });
+          .catch(function (err) {
+            if (err && err.taken) { showNameError(S.nameTaken.replace('{name}', err.taken)); meNew.focus(); }
+            else say(S.nameFailed);
+          });
       }
     });
   }

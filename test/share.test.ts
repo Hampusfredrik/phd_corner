@@ -147,6 +147,18 @@ describe('share step 2: save', () => {
     expect(home).toContain('Free full text (download)');
   });
 
+  it('"+ Add me" with a name that is taken shows a message and keeps the choices', async () => {
+    await preview();
+    await addPerson('Hampus');
+    const res = await post('/share/save', [['doi', DOI], ['person', 'new'], ['new_person', 'hampus'], ['tag', String(await tagId('Stroke'))], ['note', 'Keep me']]);
+    expect(res.status).toBe(422);
+    const html = await res.text();
+    expect(html).toContain('The name \u201CHampus\u201D is already taken. If that is you, choose it in the list. Otherwise, try another name.');
+    expect(html).toContain('value="hampus"');
+    expect(html).toContain('>Keep me</textarea>');
+    expect((await env.DB.prepare('SELECT count(*) AS n FROM papers').first<{ n: number }>())!.n).toBe(0);
+  });
+
   it('a typed tag that matches an existing one apart from punctuation is reused', async () => {
     await preview();
     const sara = await addPerson('Sara');

@@ -13,6 +13,7 @@ import { FeedPage } from '../pages/feed.tsx';
 const messages: CheckOptions['messages'] = {
   person: t.share.errors.person,
   personTooLong: t.share.errors.personTooLong,
+  personTaken: t.share.errors.personTaken,
   topic: t.share.errors.topic,
   note: t.share.errors.note,
   title: t.share.errors.title,

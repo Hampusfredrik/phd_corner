@@ -97,7 +97,7 @@ export interface CheckOptions {
   /** Saving a new paper needs a topic, and a title when the lookup found none. */
   requireTopic: boolean;
   requireTitle: boolean;
-  messages: { person: string; personTooLong: string; topic: string; note: string; title: string; tagTooLong: string };
+  messages: { person: string; personTooLong: string; personTaken: (name: string) => string; topic: string; note: string; title: string; tagTooLong: string };
 }
 
 export function checkForm(form: ShareForm, o: CheckOptions): Checked {
@@ -109,8 +109,10 @@ export function checkForm(form: ShareForm, o: CheckOptions): Checked {
     if (!form.newPerson) errors.person = o.messages.person;
     else if (form.newPerson.length > NAME_MAX) errors.person = o.messages.personTooLong;
     else {
+      // The same name written differently (case, accents, punctuation) counts as taken.
       const same = o.people.find((p) => fuzzyKey(p.name) === fuzzyKey(form.newPerson));
-      person = same ? { id: same.id } : { newName: form.newPerson };
+      if (same) errors.person = o.messages.personTaken(same.name);
+      else person = { newName: form.newPerson };
     }
   } else {
     const p = o.people.find((x) => String(x.id) === form.person);

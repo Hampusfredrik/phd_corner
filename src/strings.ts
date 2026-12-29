@@ -101,6 +101,7 @@ export const t = {
     errors: {
       person: 'Choose your name, or choose \u201C+ Add me\u201D and type it.',
       personTooLong: 'Names can be at most 40 characters.',
+      personTaken: (name: string) => `The name \u201C${name}\u201D is already taken. If that is you, choose it in the list. Otherwise, try another name.`,
       topic: 'Pick at least one topic, or type a new one.',
       note: 'The note can be at most 280 characters.',
       title: 'Type the paper\'s title (at most 500 characters).',
@@ -199,6 +200,7 @@ export const t = {
       needName: 'Choose your name first (at the top of the page), so the group knows who has read it.',
       readFailed: 'Could not save your read mark. Please try again.',
       nameFailed: 'Could not save your name. Please try again.',
+      nameTaken: 'The name \u201C{name}\u201D is already taken. If that is you, choose it in the list. Otherwise, try another name.',
       allPapers: 'All papers',
       searchResults: 'Search results',
       because: 'Because you often open {tag}',

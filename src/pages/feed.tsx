@@ -59,6 +59,8 @@ a:hover{opacity:.85}
 .softbtn{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:0 16px;min-height:44px;font-weight:600;font-size:14px}
 .me-panel{position:absolute;right:0;top:calc(100% + 6px);z-index:5;width:min(300px,86vw);background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:20px;padding:16px;display:flex;flex-direction:column;gap:10px;box-shadow:0 18px 40px -20px rgba(20,48,74,.6)}
 .me-panel label{font-weight:600;font-size:13px}
+.me-error{margin:0;font-size:13px;font-weight:600;line-height:1.4}
+.me-error::before{content:'\\26A0\\FE0E  '}
 .me-panel select,.me-panel input{font:inherit;color:var(--ink);background:var(--card);border:1.5px solid var(--line);border-radius:12px;padding:8px 10px;min-height:44px;width:100%}
 .hero-main{display:flex;flex-wrap:wrap;gap:36px;align-items:flex-end}
 .hero-text{flex:3 1 520px;min-width:0;display:flex;flex-direction:column;gap:16px}
@@ -196,7 +198,8 @@ export function FeedPage(props: FeedProps) {
                 </select>
                 <div id="me-new-field" hidden style="display:flex;flex-direction:column;gap:6px">
                   <label for="me-new">{t.feed.newName}</label>
-                  <input id="me-new" type="text" maxlength={40} autocomplete="name" />
+                  <input id="me-new" type="text" maxlength={40} autocomplete="name" aria-describedby="me-error" />
+                  <p id="me-error" class="me-error" role="alert" hidden></p>
                 </div>
                 <button type="submit" class="softbtn press">{t.feed.saveName}</button>
               </form>

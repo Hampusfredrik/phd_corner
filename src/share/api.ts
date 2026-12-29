@@ -32,14 +32,14 @@ export function apiRoutes(app: Hono<AppEnv>): void {
     return c.json({ read: body.read, count: count?.n ?? 0 });
   });
 
-  // "+ Add me": a new display name (or the existing one, if it is the same name written differently).
+  // "+ Add me": a new display name. A name that is already taken (also written differently) is refused.
   app.post('/api/people', async (c) => {
     const body = (await c.req.json().catch(() => null)) as { name?: unknown } | null;
     const name = cleanName(typeof body?.name === 'string' ? body.name : '');
     if (!name || name.length > NAME_MAX || !fuzzyKey(name)) return c.json({ error: t.share.errors.person }, 400);
     const people = await listPeople(c.env.DB);
     const same = people.find((p) => fuzzyKey(p.name) === fuzzyKey(name));
-    if (same) return c.json({ id: same.id, name: same.name });
+    if (same) return c.json({ error: t.share.errors.personTaken(same.name), taken: same.name }, 409);
     const row = await c.env.DB.prepare('INSERT INTO people (name, name_key, colour) VALUES (?, ?, ?) ON CONFLICT (name_key) DO UPDATE SET name = name RETURNING id, name')
       .bind(name, nameKey(name), personColour(people.length))
       .first<{ id: number; name: string }>();

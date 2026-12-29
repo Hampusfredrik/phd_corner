@@ -40,11 +40,15 @@ describe('comments', () => {
     expect(await page('/')).toContain('<a class="lp press" href="/papers/1#comments">1 comment</a>');
   });
 
-  it('a new name is created once', async () => {
+  it('a new name is created once; the same name again is refused with a message', async () => {
     await post('/papers/1/comments', { person: 'new', new_person: 'Amira', body: 'Hi' });
-    await post('/papers/1/comments', { person: 'new', new_person: 'amira', body: 'Again' });
+    const res = await post('/papers/1/comments', { person: 'new', new_person: 'amira', body: 'Again' });
+    expect(res.status).toBe(422);
+    const html = await res.text();
+    expect(html).toContain('The name \u201CAmira\u201D is already taken. If that is you, choose it in the list. Otherwise, try another name.');
+    expect(html).toContain('>Again</textarea>'); // the comment is kept, so nothing is lost
     expect((await env.DB.prepare("SELECT count(*) AS n FROM people WHERE name_key = 'amira'").first<{ n: number }>())!.n).toBe(1);
-    expect(await page('/')).toContain('2 comments');
+    expect(await page('/')).toContain('1 comment');
   });
 
   it('needs a name and a text of at most 2000 characters', async () => {

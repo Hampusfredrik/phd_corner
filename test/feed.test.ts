@@ -124,13 +124,16 @@ describe('Read it', () => {
 });
 
 describe('Add me', () => {
-  it('creates a person, and reuses one written differently', async () => {
+  it('creates a person, and refuses a name that is taken, also written differently', async () => {
     const res = await api('/api/people', { name: '  Amira  ' });
     expect(res.status).toBe(201);
     const amira = (await res.json()) as { id: number; name: string };
     expect(amira.name).toBe('Amira');
-    expect(await (await api('/api/people', { name: 'amira' })).json()).toEqual(amira);
-    expect(await (await api('/api/people', { name: 'SARA' })).json()).toEqual({ id: 1, name: 'Sara' });
+    const again = await api('/api/people', { name: 'amira' });
+    expect(again.status).toBe(409);
+    expect(await again.json()).toEqual({ error: 'The name \u201CAmira\u201D is already taken. If that is you, choose it in the list. Otherwise, try another name.', taken: 'Amira' });
+    expect((await api('/api/people', { name: 'SÁRA' })).status).toBe(409);
+    expect((await env.DB.prepare('SELECT count(*) AS n FROM people').first<{ n: number }>())!.n).toBe(3);
   });
 
   it('refuses empty and too long names', async () => {
