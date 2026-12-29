@@ -4,6 +4,7 @@ import { t } from '../strings.ts';
 import { TAG_KINDS, type FeedPaper, type Person, type Tag } from '../db/queries.ts';
 import { authorLine } from '../lookup/types.ts';
 import { searchText } from '../lib/search.ts';
+import { Blobs, ThemeToggle, Wave, heroCss } from './hero.tsx';
 
 const BOOKMARK = '<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M6 3.5h12v17l-6-4.2-6 4.2z"></path></svg>';
 
@@ -27,10 +28,9 @@ function tagStyle(tag: Pick<Tag, 'colour_light' | 'colour_dark'>): string | unde
   return tag.colour_light ? `--cl:${tag.colour_light};--cd:${tag.colour_dark ?? tag.colour_light}` : undefined;
 }
 
-/** Opacity of the hero shapes, per theme. Checked by test/contrast.test.ts. */
-export const BLOB_OPACITY = { light: { b1: 0.25, b2: 0.38, b3: 0.42 }, dark: 0.2 } as const;
+export { BLOB_OPACITY } from './hero.tsx';
 
-const css = `
+const css = heroCss + `
 .tc{--c:var(--cl)}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]) .tc{--c:var(--cd)}}
 :root[data-theme=dark] .tc{--c:var(--cd)}
@@ -42,19 +42,6 @@ a:hover{opacity:.85}
 @keyframes draw{to{stroke-dashoffset:0}}
 @media (prefers-reduced-motion:reduce){.check path{animation:none;stroke-dashoffset:0}}
 
-.hero{position:relative;overflow:hidden;background:var(--hero)}
-.blob{position:absolute}
-.b1{width:420px;height:380px;border-radius:42% 58% 63% 37%/41% 44% 56% 59%;right:-80px;top:-90px;opacity:${BLOB_OPACITY.light.b1};background:var(--blob1)}
-.b2{width:300px;height:280px;right:300px;top:150px;opacity:${BLOB_OPACITY.light.b2};border-radius:63% 37% 38% 62%/55% 61% 39% 45%;background:var(--blob2)}
-.b3{width:220px;height:200px;left:-60px;bottom:10px;opacity:${BLOB_OPACITY.light.b3};border-radius:55% 45% 40% 60%/48% 58% 42% 52%;background:var(--blob3)}
-/* Shape opacity: lower than in the A5 file, so small text on top of a shape still reaches 4.5:1
-   (computed for every shape and theme; see test/contrast.test.ts). */
-@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .blob{opacity:${BLOB_OPACITY.dark}}}
-:root[data-theme=dark] .blob{opacity:${BLOB_OPACITY.dark}}
-.hero-in{position:relative;max-width:1280px;margin:0 auto;padding:22px 32px 100px;display:flex;flex-direction:column;gap:42px}
-.topbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
-.logo{font-family:'Bricolage Grotesque',sans-serif;font-variation-settings:'wght' 750;font-size:21px;letter-spacing:-0.02em}
-.iconbtn{width:44px;height:44px;border:1px solid var(--line);border-radius:999px;display:flex;align-items:center;justify-content:center;color:inherit;background:var(--card);flex:none}
 .me{position:relative;font-size:14px;color:var(--muted)}
 .me strong{color:var(--ink);font-weight:600}
 .linkbtn{background:none;border:0;padding:0 4px;min-height:44px;font-weight:600;text-decoration:underline;color:var(--ink)}
@@ -77,7 +64,6 @@ a:hover{opacity:.85}
 .share-row input{flex:1;min-width:0;border:0;outline:none;padding:0 12px;height:46px;font:inherit;font-size:15px;background:transparent;color:inherit}
 .share-row button{border:0;border-radius:15px;padding:0 20px;font-size:14px;font-weight:600;color:var(--onAccent);background:var(--accent);min-height:44px}
 .share-error{margin:0;font-size:14px;font-weight:600;background:var(--card);border-radius:12px;padding:10px 12px}
-.wave{position:absolute;left:0;bottom:-1px;width:100%;height:70px;display:block}
 
 .content{max-width:1280px;margin:0 auto;padding:10px 32px 64px;display:flex;flex-direction:column;gap:34px}
 .flash{margin:0;border-radius:16px 16px 16px 4px;background:var(--card);padding:12px 16px;font-weight:500}
@@ -154,7 +140,6 @@ footer{display:flex;gap:16px;align-items:center;flex-wrap:wrap;font-size:14px;co
 .wsave{border:0;border-radius:15px;padding:0 22px;min-height:44px;font-weight:600;color:var(--onAccent);background:var(--accent)}
 footer a{display:inline-flex;align-items:center;min-height:44px;font-weight:600}
 @media (max-width:640px){
-  .hero-in{padding:18px 20px 84px;gap:30px}
   .content{padding:10px 20px 56px}
   .filters{max-width:none;flex-basis:100%;gap:12px}
   .fgroup{flex-direction:row;flex-wrap:wrap;gap:6px}
@@ -162,7 +147,6 @@ footer a{display:inline-flex;align-items:center;min-height:44px;font-weight:600}
   .filter{width:auto;background:var(--card);border:1px solid var(--line)}
   .filter[aria-pressed=true]{border-color:var(--ink)}
   .card{padding:18px}
-  .b2{display:none}
   .me{order:3;flex-basis:100%;display:flex;justify-content:flex-end}
 }
 `;
@@ -194,9 +178,7 @@ export function FeedPage(props: FeedProps) {
   return (
     <Layout title={t.feed.title} css={css}>
       <section class="hero">
-        <div class="blob b1" aria-hidden="true"></div>
-        <div class="blob b2" aria-hidden="true"></div>
-        <div class="blob b3" aria-hidden="true"></div>
+        <Blobs />
         <div class="hero-in">
           <div class="topbar">
             <span class="logo">{t.siteName}</span>
@@ -222,9 +204,7 @@ export function FeedPage(props: FeedProps) {
                 <button type="submit" class="softbtn press">{t.feed.saveName}</button>
               </form>
             </div>
-            <button type="button" class="iconbtn press" id="theme-toggle" aria-label={t.feed.themeToggle} aria-pressed="false">
-              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"></path></svg>
-            </button>
+            <ThemeToggle />
           </div>
           <div class="hero-main">
             <div class="hero-text">
@@ -243,7 +223,7 @@ export function FeedPage(props: FeedProps) {
             </form>
           </div>
         </div>
-        <svg class="wave" aria-hidden="true" viewBox="0 0 1440 90" preserveAspectRatio="none"><path d="M0 60 C 240 10, 420 95, 720 55 S 1200 5, 1440 45 L1440 90 L0 90 Z" fill="var(--bg)"></path></svg>
+        <Wave />
       </section>
 
       <div class="content">

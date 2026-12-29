@@ -4,6 +4,7 @@ import { t } from '../strings.ts';
 import { TAG_KINDS, type Comment, type Edit, type Paper, type Person, type Tag, type TagKind } from '../db/queries.ts';
 import { authorLine, type Reference, type Source } from '../lookup/types.ts';
 import { NOTE_MAX, type ShareForm, type Suggestion } from '../share/form.ts';
+import { Blobs, ThemeToggle, Wave, heroCss } from './hero.tsx';
 
 /** The form pages (preview, duplicate, paper details): plain, accessible forms in the A5 colours and fonts. */
 const css = `
@@ -373,108 +374,192 @@ export function PaperPage(props: {
   const p = props.paper;
   const errors = props.errors ?? {};
   const date = formatDate(p.added_at);
+  const authors = authorLine(p.authors, t.paper.etAl);
+  const hasErrors = Object.keys(errors).length > 0 || (props.suggestions ?? []).length > 0;
   return (
-    <Page title={p.title} script>
-      <p><a href={`/#paper-${p.id}`}>{t.paper.back}</a></p>
-      {props.flash ? <p class="notice" role="status">{props.flash}</p> : null}
-      {props.me ? <span id="pc-me" data-id={String(props.me)} hidden></span> : null}
-      {Object.keys(errors).length ? <p class="error" role="alert">{t.share.errors.fixBelow}</p> : null}
-      <article class="card" aria-labelledby="paper-title">
-        <TagList tags={p.tags} />
-        <h1 id="paper-title" class="paper-title">{p.title}</h1>
-        <RefSummary authors={p.authors} journal={p.journal} year={p.year} />
-        <p class="muted">{p.added_by_name ? t.paper.sharedBy(p.added_by_name, date) : t.paper.sharedOn(date)}</p>
-        {p.note ? <p class="note">{`\u201C${p.note}\u201D`}</p> : null}
-        <h2>{t.paper.abstract}</h2>
-        {p.abstract ? <p class="abstract">{p.abstract}</p> : (
-          <div class="row">
-            <p class="muted">{t.paper.noAbstract}</p>
-            <form method="post" action={`/papers/${p.id}/lookup`}>
-              <input type="hidden" name="back" value="paper" />
-              <button class="linkbtn" type="submit">{t.paper.lookupAgain}</button>
+    <Layout title={`${p.title} \u00B7 ${t.siteName}`} css={css + tagColourCss + heroCss + paperCss}>
+      <section class="hero phero">
+        <Blobs />
+        <div class="hero-in">
+          <div class="topbar">
+            <a class="logo" href="/">{t.siteName}</a>
+            <span class="grow"></span>
+            <form method="post" action="/logout"><button class="softbtn press" type="submit">{t.logout}</button></form>
+            <ThemeToggle />
+          </div>
+          <div class="phead">
+            <a class="back" href={`/#paper-${p.id}`}><span aria-hidden="true">← </span>{t.paper.allPapers}</a>
+            <TagList tags={p.tags} />
+            <h1 id="paper-title">{p.title}</h1>
+            {authors || p.journal || p.year ? (
+              <p class="pmeta">
+                {authors}
+                {authors && (p.journal || p.year) ? ' \u00B7 ' : ''}
+                {p.journal ? <em>{p.journal}</em> : null}
+                {p.journal && p.year ? ' \u00B7 ' : ''}
+                {p.year ?? ''}
+              </p>
+            ) : null}
+            <p class="pshared">{p.added_by_name ? t.paper.sharedBy(p.added_by_name, date) : t.paper.sharedOn(date)}</p>
+            {p.note ? <p class="pnote">{`\u201C${p.note}\u201D`}</p> : null}
+            {p.pmid || p.doi || p.oa_url ? (
+              <div class="plinks">
+                {p.pmid ? <a class="lp press" href={`https://pubmed.ncbi.nlm.nih.gov/${p.pmid}/`} rel="noopener noreferrer" target="_blank">{t.paper.pubmed} ↗</a> : null}
+                {p.doi ? <a class="lp press" href={`https://doi.org/${p.doi}`} rel="noopener noreferrer" target="_blank">{t.paper.publisher} ↗</a> : null}
+                {p.oa_url ? <a class="lp pdf press" href={p.oa_url} rel="noopener noreferrer" target="_blank">{p.oa_is_pdf === 1 ? t.paper.freeFullTextDownload : t.paper.freeFullText} ↗</a> : null}
+              </div>
+            ) : null}
+          </div>
+        </div>
+        <Wave />
+      </section>
+
+      <main class="pbody">
+        <div class="pmain">
+          {props.flash ? <p class="notice" role="status">{props.flash}</p> : null}
+          {props.me ? <span id="pc-me" data-id={String(props.me)} hidden></span> : null}
+          {Object.keys(errors).length ? <p class="error" role="alert">{t.share.errors.fixBelow}</p> : null}
+
+          <section class="sec" aria-labelledby="abstract-heading">
+            <h2 id="abstract-heading">{t.paper.abstract}</h2>
+            {p.abstract ? <p class="abstract">{p.abstract}</p> : (
+              <div class="row nab">
+                <p class="muted">{t.paper.noAbstract}</p>
+                <form method="post" action={`/papers/${p.id}/lookup`}>
+                  <input type="hidden" name="back" value="paper" />
+                  <button class="linkbtn" type="submit">{t.paper.lookupAgain}</button>
+                </form>
+              </div>
+            )}
+          </section>
+
+          <section class="sec" id="comments" aria-labelledby="comments-heading">
+            <h2 id="comments-heading">{t.paper.comments}</h2>
+            {props.comments.length === 0 ? <p class="muted">{t.paper.noComments}</p> : (
+              <ol class="comments">
+                {props.comments.map((cm) => (
+                  <li class="comment" id={`comment-${cm.id}`}>
+                    <span class="who"><strong>{cm.person_name ?? t.paper.someone}</strong> · <time datetime={new Date(cm.created_at).toISOString()}>{formatDate(cm.created_at)}</time></span>
+                    <p>{cm.body}</p>
+                    {props.isAdmin ? (
+                      <form method="post" action={`/admin/comments/${cm.id}/delete`}>
+                        <button class="linkbtn" type="submit">{t.paper.commentDelete}</button>
+                      </form>
+                    ) : null}
+                  </li>
+                ))}
+              </ol>
+            )}
+            <form method="post" action={`/papers/${p.id}/comments`} id="comment-form" class="cform" novalidate>
+              <div class="field">
+                <label for="comment-body">{t.paper.commentLabel}</label>
+                <textarea id="comment-body" name="body" maxlength={2000} aria-describedby={`comment-hint${props.commentErrors?.body ? ' comment-body-error' : ''}`}
+                  aria-invalid={props.commentErrors?.body ? 'true' : undefined}>{props.commentForm?.body ?? ''}</textarea>
+                <p id="comment-hint" class="hint">{t.paper.commentHint}</p>
+                <Err id="comment-body-error" text={props.commentErrors?.body} />
+              </div>
+              <div class="crow">
+                <div class="field">
+                  <label for="comment-person">{t.share.personLabel}</label>
+                  <select id="comment-person" name="person" data-person-select="comment-new-person-field"
+                    aria-describedby={props.commentErrors?.person ? 'comment-person-error' : undefined} aria-invalid={props.commentErrors?.person ? 'true' : undefined}>
+                    <option value="" selected={!props.commentForm?.person}>{t.share.personChoose}</option>
+                    {props.people.map((x) => <option value={String(x.id)} selected={props.commentForm?.person === String(x.id)}>{x.name}</option>)}
+                    <option value="new" selected={props.commentForm?.person === 'new'}>{t.share.personAddMe}</option>
+                  </select>
+                </div>
+                <button class="btn press" type="submit">{t.paper.commentSubmit}</button>
+              </div>
+              <div class="field" id="comment-new-person-field">
+                <label for="comment-new-person">{t.share.newPersonLabel}</label>
+                <input id="comment-new-person" type="text" name="new_person" value={props.commentForm?.newPerson ?? ''} maxlength={40} autocomplete="name" />
+              </div>
+              <Err id="comment-person-error" text={props.commentErrors?.person} />
             </form>
-          </div>
-        )}
-        <Links doi={p.doi} pmid={p.pmid} oaUrl={p.oa_url} oaIsPdf={p.oa_is_pdf === 1} />
-        <p class="row">
-          <span>{t.paper.export}:</span>
-          <a href={`/papers/${p.id}/export.ris`} download="">RIS</a>
-          <a href={`/papers/${p.id}/export.bib`} download="">BibTeX</a>
-        </p>
-      </article>
+          </section>
 
-      <section class="card" id="comments" aria-labelledby="comments-heading">
-        <h2 id="comments-heading">{t.paper.comments}</h2>
-        {props.comments.length === 0 ? <p class="muted">{t.paper.noComments}</p> : (
-          <ol class="comments">
-            {props.comments.map((cm) => (
-              <li class="comment" id={`comment-${cm.id}`}>
-                <span class="who"><strong>{cm.person_name ?? t.paper.someone}</strong> · <time datetime={new Date(cm.created_at).toISOString()}>{formatDate(cm.created_at)}</time></span>
-                <p>{cm.body}</p>
-                {props.isAdmin ? (
-                  <form method="post" action={`/admin/comments/${cm.id}/delete`}>
-                    <button class="linkbtn" type="submit">{t.paper.commentDelete}</button>
-                  </form>
-                ) : null}
-              </li>
-            ))}
-          </ol>
-        )}
-        <form method="post" action={`/papers/${p.id}/comments`} id="comment-form" novalidate style="display:flex;flex-direction:column;gap:12px">
-          <div class="field">
-            <label for="comment-person">{t.share.personLabel}</label>
-            <select id="comment-person" name="person" data-person-select="comment-new-person-field"
-              aria-describedby={props.commentErrors?.person ? 'comment-person-error' : undefined} aria-invalid={props.commentErrors?.person ? 'true' : undefined}>
-              <option value="" selected={!props.commentForm?.person}>{t.share.personChoose}</option>
-              {props.people.map((x) => <option value={String(x.id)} selected={props.commentForm?.person === String(x.id)}>{x.name}</option>)}
-              <option value="new" selected={props.commentForm?.person === 'new'}>{t.share.personAddMe}</option>
-            </select>
-          </div>
-          <div class="field" id="comment-new-person-field">
-            <label for="comment-new-person">{t.share.newPersonLabel}</label>
-            <input id="comment-new-person" type="text" name="new_person" value={props.commentForm?.newPerson ?? ''} maxlength={40} autocomplete="name" />
-          </div>
-          <Err id="comment-person-error" text={props.commentErrors?.person} />
-          <div class="field">
-            <label for="comment-body">{t.paper.commentLabel}</label>
-            <textarea id="comment-body" name="body" maxlength={2000} aria-describedby={`comment-hint${props.commentErrors?.body ? ' comment-body-error' : ''}`}
-              aria-invalid={props.commentErrors?.body ? 'true' : undefined}>{props.commentForm?.body ?? ''}</textarea>
-            <p id="comment-hint" class="hint">{t.paper.commentHint}</p>
-            <Err id="comment-body-error" text={props.commentErrors?.body} />
-          </div>
-          <div class="row"><button class="btn press" type="submit">{t.paper.commentSubmit}</button></div>
-        </form>
-      </section>
+          {/* Closed until someone chooses to edit; opens by itself when the last save needs fixing. */}
+          <details class="sec edit" id="edit" open={hasErrors}>
+            <summary class="btn secondary press">{t.paper.edit}</summary>
+            <form method="post" action={`/papers/${p.id}/edit`} id="share-form" novalidate aria-label={t.paper.edit} style="display:flex;flex-direction:column;gap:12px">
+              <p class="hint">{t.paper.editIntro}</p>
+              <Pickers form={props.form} people={props.people} tags={props.tags} errors={errors} suggestions={props.suggestions ?? []} action={`/papers/${p.id}/edit`} />
+              <div class="row">
+                <button class="btn press" type="submit">{t.paper.saveChanges}</button>
+                <a class="btn secondary press" href={`/papers/${p.id}`}>{t.share.cancel}</a>
+              </div>
+            </form>
+          </details>
+        </div>
 
-      {/* Closed until someone chooses to edit; opens by itself when the last save needs fixing. */}
-      <details class="card edit" id="edit" open={Object.keys(errors).length > 0 || (props.suggestions ?? []).length > 0}>
-        <summary class="btn secondary press">{t.paper.edit}</summary>
-        <form method="post" action={`/papers/${p.id}/edit`} id="share-form" novalidate aria-label={t.paper.edit} style="display:flex;flex-direction:column;gap:12px">
-          <p class="hint">{t.paper.editIntro}</p>
-          <Pickers form={props.form} people={props.people} tags={props.tags} errors={errors} suggestions={props.suggestions ?? []} action={`/papers/${p.id}/edit`} />
-          <div class="row">
-            <button class="btn press" type="submit">{t.paper.saveChanges}</button>
-            <a class="btn secondary press" href={`/papers/${p.id}`}>{t.share.cancel}</a>
-          </div>
-        </form>
-      </details>
-
-      <section class="card" aria-labelledby="history-heading">
-        <h2 id="history-heading">{t.paper.history}</h2>
-        {props.history.length === 0 ? <p class="muted">{t.paper.noHistory}</p> : (
-          <ol class="history">
-            {props.history.map((e) => {
-              const { who, what } = historyText(e);
-              return (
-                <li>
-                  <time datetime={new Date(e.created_at).toISOString()}>{formatDate(e.created_at)}</time>
-                  <strong>{who}</strong> {what}
-                </li>
-              );
-            })}
-          </ol>
-        )}
-      </section>
-    </Page>
+        <aside class="pside">
+          <section aria-labelledby="export-heading">
+            <h2 id="export-heading">{t.paper.export}</h2>
+            <p class="row">
+              <a class="lp press" href={`/papers/${p.id}/export.ris`} download="">RIS</a>
+              <a class="lp press" href={`/papers/${p.id}/export.bib`} download="">BibTeX</a>
+            </p>
+            <p class="hint">{t.paper.exportHint}</p>
+          </section>
+          <section aria-labelledby="history-heading">
+            <h2 id="history-heading">{t.paper.history}</h2>
+            {props.history.length === 0 ? <p class="muted">{t.paper.noHistory}</p> : (
+              <ol class="history">
+                {props.history.map((e) => {
+                  const { who, what } = historyText(e);
+                  return (
+                    <li>
+                      <time datetime={new Date(e.created_at).toISOString()}>{formatDate(e.created_at)}</time>
+                      <strong>{who}</strong> {what}
+                    </li>
+                  );
+                })}
+              </ol>
+            )}
+          </section>
+        </aside>
+      </main>
+      <script src="/share.js" defer></script>
+    </Layout>
   );
 }
+
+/** The paper page: the A5 hero on top, then open sections on the page colour (no boxes). */
+const paperCss = `
+.grow{flex:1}
+.softbtn{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:0 16px;min-height:44px;font-weight:600;font-size:14px}
+.phero .hero-in{gap:30px;padding-bottom:110px}
+.phead{display:flex;flex-direction:column;gap:14px;max-width:920px}
+.back{align-self:flex-start;display:inline-flex;align-items:center;min-height:44px;font-size:13px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);text-decoration:none}
+.back:hover{color:var(--ink)}
+.phero h1{margin:0;font-family:'Bricolage Grotesque',sans-serif;font-variation-settings:'wght' 760;font-size:clamp(30px,4.4vw,52px);line-height:1.04;letter-spacing:-0.03em;text-wrap:balance}
+.pmeta{font-size:17px;line-height:1.5;color:var(--ink)}
+.pshared{font-size:15px;color:var(--muted)}
+.pnote{align-self:flex-start;max-width:640px;background:var(--card);border-radius:18px 18px 18px 4px;padding:12px 16px;line-height:1.5}
+.plinks{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.lp{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:999px;background:var(--card);color:var(--ink);font-size:14px;font-weight:600;text-decoration:none}
+.lp.pdf{color:var(--pdf)}
+.pbody{max-width:1280px;margin:0 auto;padding:16px 32px 72px;display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:64px;align-items:start}
+.pmain{display:flex;flex-direction:column;gap:40px;max-width:760px;min-width:0}
+.sec{display:flex;flex-direction:column;gap:16px}
+.sec + .sec{border-top:1px solid var(--line);padding-top:36px}
+.sec h2{font-family:'Bricolage Grotesque',sans-serif;font-variation-settings:'wght' 720;font-size:28px;letter-spacing:-0.02em}
+.abstract{font-size:17px;line-height:1.7}
+.row.nab{align-items:baseline}
+.nab form{display:inline}
+.cform{display:flex;flex-direction:column;gap:12px}
+.cform textarea{min-height:96px}
+.crow{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+.crow .field{flex:1 1 220px}
+.edit summary{align-self:flex-start}
+.pside{position:sticky;top:24px;display:flex;flex-direction:column;gap:32px;font-size:15px}
+.pside section{display:flex;flex-direction:column;gap:10px}
+.pside h2{font-size:13px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-family:inherit;font-variation-settings:normal}
+.pside .lp{background:var(--soft)}
+.pside .history{gap:12px}
+.pside .history li{font-size:14px}
+@media (max-width:900px){
+  .pbody{grid-template-columns:minmax(0,1fr);gap:40px;padding:12px 20px 56px}
+  .pside{position:static;border-top:1px solid var(--line);padding-top:32px}
+}
+`;

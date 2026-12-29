@@ -149,6 +149,8 @@ export const t = {
     fieldNames: { title: 'title', journal: 'journal', year: 'year', note: 'note', pmid: 'PubMed ID', doi: 'DOI', authors_json: 'authors', abstract: 'abstract', oa_url: 'free full text link', oa_is_pdf: 'download mark' } as Record<string, string>,
     export: 'Export',
     back: 'Back to the feed',
+    allPapers: 'All papers',
+    exportHint: 'For Zotero, EndNote, Mendeley or LaTeX.',
     details: 'Details',
     comments: 'Comments',
     noComments: 'No comments yet. Start the conversation.',
