@@ -60,6 +60,11 @@ legend{font-weight:600;font-size:17px;padding:0;margin-bottom:4px}
 .history li{line-height:1.45}
 .history time{color:var(--muted);font-size:14px;display:block}
 .abstract{white-space:pre-line;line-height:1.6}
+.edit summary{align-self:flex-start;display:inline-flex;align-items:center;gap:8px;list-style:none;cursor:pointer}
+.edit summary::-webkit-details-marker{display:none}
+.edit summary::before{content:'\\270E';font-size:16px}
+.edit[open] summary{margin-bottom:4px}
+.edit:not([open]){background:transparent;padding:0}
 .comments{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px}
 .comment{border-radius:16px 16px 16px 4px;background:var(--soft);padding:12px 16px;display:flex;flex-direction:column;gap:4px}
 .comment .who{font-size:14px;color:var(--muted)}
@@ -441,15 +446,18 @@ export function PaperPage(props: {
         </form>
       </section>
 
-      <form method="post" action={`/papers/${p.id}/edit`} class="card" id="share-form" novalidate aria-labelledby="edit-heading">
-        <h2 id="edit-heading">{t.paper.edit}</h2>
-        <p class="hint">{t.paper.editIntro}</p>
-        <Pickers form={props.form} people={props.people} tags={props.tags} errors={errors} suggestions={props.suggestions ?? []} action={`/papers/${p.id}/edit`} />
-        <div class="row">
-          <button class="btn press" type="submit">{t.paper.saveChanges}</button>
-          <a class="btn secondary press" href={`/#paper-${p.id}`}>{t.share.cancel}</a>
-        </div>
-      </form>
+      {/* Closed until someone chooses to edit; opens by itself when the last save needs fixing. */}
+      <details class="card edit" id="edit" open={Object.keys(errors).length > 0 || (props.suggestions ?? []).length > 0}>
+        <summary class="btn secondary press">{t.paper.edit}</summary>
+        <form method="post" action={`/papers/${p.id}/edit`} id="share-form" novalidate aria-label={t.paper.edit} style="display:flex;flex-direction:column;gap:12px">
+          <p class="hint">{t.paper.editIntro}</p>
+          <Pickers form={props.form} people={props.people} tags={props.tags} errors={errors} suggestions={props.suggestions ?? []} action={`/papers/${p.id}/edit`} />
+          <div class="row">
+            <button class="btn press" type="submit">{t.paper.saveChanges}</button>
+            <a class="btn secondary press" href={`/papers/${p.id}`}>{t.share.cancel}</a>
+          </div>
+        </form>
+      </details>
 
       <section class="card" aria-labelledby="history-heading">
         <h2 id="history-heading">{t.paper.history}</h2>

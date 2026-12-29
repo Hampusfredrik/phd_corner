@@ -190,10 +190,16 @@ describe('paper page and edit history', () => {
     expect(html).toContain('id="pc-me" data-id="2"');
   });
 
+  it('keeps the edit form closed behind an Edit button', async () => {
+    const html = await (await get('/papers/1')).text();
+    expect(html).toContain('<details class="card edit" id="edit"><summary class="btn secondary press">Edit tags and note</summary>');
+  });
+
   it('keeps at least one topic and needs a name', async () => {
     const res = await post('/papers/1/edit', { person: '', tag: ['5'], note: '' });
     expect(res.status).toBe(422);
     const html = await res.text();
+    expect(html).toContain('<details class="card edit" id="edit" open="">');
     expect(html).toContain('Choose your name');
     expect(html).toContain('topic');
   });
