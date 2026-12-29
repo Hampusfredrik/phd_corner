@@ -79,6 +79,7 @@ a:hover{opacity:.85}
 .mark.method{box-sizing:border-box;border:2.5px solid var(--c)}
 .mark.type{border-radius:4px;background:var(--line)}
 .mark.group{border-radius:3px;background:var(--muted)}
+.mark.person{background:var(--c)}
 .feed{flex:999 1 560px;min-width:0;display:flex;flex-direction:column;gap:18px}
 .feedhead{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
 .feedhead h2{margin:0;font-family:'Bricolage Grotesque',sans-serif;font-variation-settings:'wght' 750;font-size:34px;letter-spacing:-0.025em}
@@ -191,6 +192,8 @@ export function FeedPage(props: FeedProps) {
   const { papers, tags, people, groups } = props;
   const counts = new Map<number, number>();
   const groupCounts = new Map<number, number>();
+  const byCounts = new Map<number, number>();
+  for (const p of papers) if (p.added_by) byCounts.set(p.added_by, (byCounts.get(p.added_by) ?? 0) + 1);
   for (const p of papers) if (p.added_by_group_id) groupCounts.set(p.added_by_group_id, (groupCounts.get(p.added_by_group_id) ?? 0) + 1);
   for (const p of papers) for (const tag of p.tags) counts.set(tag.id, (counts.get(tag.id) ?? 0) + 1);
   const config = {
@@ -284,6 +287,16 @@ export function FeedPage(props: FeedProps) {
                 </div>
               );
             })}
+            {people.some((x) => byCounts.get(x.id)) ? (
+              <div class="fgroup" role="group" aria-labelledby="fg-people">
+                <div class="ftitle" id="fg-people">{t.groups.sharedBy}</div>
+                {people.filter((x) => byCounts.get(x.id)).map((x) => (
+                  <button type="button" class="filter press" data-tag={`p${x.id}`} data-name={`${t.groups.sharedBy} ${x.name}`} aria-pressed="false">
+                    <span class="mark person" aria-hidden="true" style={`--c:${x.colour}`}></span>{x.name}<span class="n">{byCounts.get(x.id)}</span>
+                  </button>
+                ))}
+              </div>
+            ) : null}
             {groups.some((g) => groupCounts.get(g.id)) ? (
               <div class="fgroup" role="group" aria-labelledby="fg-groups">
                 <div class="ftitle" id="fg-groups">{t.groups.filterTitle}</div>

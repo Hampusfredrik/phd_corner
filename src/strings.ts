@@ -28,6 +28,10 @@ export const t = {
     saved: 'Saved.',
     sections: { feedback: 'Feedback', tags: 'Tags', people: 'People', groups: 'Research groups', papers: 'Papers', invite: 'Invite link', passwords: 'Passwords and feed token' },
     noFeedback: 'No feedback yet.',
+    addGroup: 'Add a research group',
+    addGroupButton: 'Add group',
+    setGroup: 'Save group',
+    noGroup: 'No research group',
     noName: 'No name given',
     deleteFeedback: 'Delete feedback',
     noGroups: 'No research groups yet. People can add one when they pick their name.',
@@ -246,6 +250,7 @@ export const t = {
     addNew: '+ Add a new group',
     newLabel: 'Name of the research group',
     filterTitle: 'Research groups',
+    sharedBy: 'Shared by',
   },
   welcome: {
     title: 'Welcome to The PhD corner!',

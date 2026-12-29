@@ -75,6 +75,35 @@ describe('research groups', () => {
   });
 });
 
+describe('admin: add a group and set a person\'s group', () => {
+  it('adds a group once, refuses empty or taken names, and sets or clears a person\'s group', async () => {
+    let res = await post('/admin/groups/add', { name: '  Motor control lab ' });
+    expect(res.headers.get('Location')).toBe('/admin?done=saved#groups');
+    expect((await post('/admin/groups/add', { name: 'motor-control LAB' })).headers.get('Location')).toBe('/admin?error=nameTaken#groups');
+    expect((await post('/admin/groups/add', { name: '  ' })).headers.get('Location')).toBe('/admin?error=nameEmpty#groups');
+    expect((await post('/admin/groups/add', { name: 'x' }, group)).status).toBe(401);
+    const id = (await env.DB.prepare("SELECT id FROM research_groups WHERE name = 'Motor control lab'").first<{ id: number }>())!.id;
+    res = await post('/admin/people/2/group', { group: String(id) });
+    expect(res.headers.get('Location')).toBe('/admin?done=saved#person-2');
+    expect(await page('/admin', both)).toContain(`<option value="${id}" selected="">Motor control lab</option>`);
+    expect(await page('/')).toContain('<strong>Jonas</strong><span class="grp"> (Motor control lab)</span>');
+    await post('/admin/people/2/group', { group: '' });
+    expect((await env.DB.prepare('SELECT group_id FROM people WHERE id = 2').first<{ group_id: number | null }>())!.group_id).toBeNull();
+    expect((await post('/admin/people/2/group', { group: '999' })).status).toBe(404);
+  });
+});
+
+describe('filter by who shared', () => {
+  it('lists people who shared, and filters exports by person', async () => {
+    const html = await page('/');
+    expect(html).toContain('data-tag="p1" data-name="Shared by Sara"');
+    expect(html).toContain('data-tag="p2" data-name="Shared by Jonas"');
+    const ris = await page('/export.ris?tag=p2');
+    expect(ris).toContain('TI  - Second');
+    expect(ris).not.toContain('TI  - First');
+  });
+});
+
 describe('feedback', () => {
   it('is saved with or without a name and listed for the admin only', async () => {
     expect((await api('/api/feedback', { body: '  The search is great.\r\nMore filters?  ', name: 'Sara' })).status).toBe(201);

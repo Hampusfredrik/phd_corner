@@ -127,7 +127,9 @@ again after deploying (phase 5). What protects the site most:
 - **Research groups** (optional): when picking a name in the welcome box or under "Posting as",
   people can also pick or add their research group (table `research_groups`, `people.group_id`).
   The group shows next to the name, and "Research groups" in the side list filters the feed (and
-  the exports) to papers shared by its members. The admin can rename or delete groups.
+  the exports) to papers shared by its members. The admin can add, rename or delete groups, and
+  set or clear each person's group.
+- **Shared by**: the side list also filters the feed (and the exports) by who shared a paper.
 - **Feedback**: the "Feedback" button at the top of the feed sends a message, with an optional
   name, to the admin page (table `feedback`).
 - **Read later**: a button on every card, saved under the chosen name (table `read_later`). "My

@@ -35,10 +35,12 @@ function paperId(c: Context<AppEnv>): number | null {
 export function filterPapers<P extends Paper>(papers: P[], tag: string | undefined, q: string | undefined): P[] {
   // "g<id>": papers shared by someone in that research group.
   const groupId = tag?.startsWith('g') ? Number(tag.slice(1)) : NaN;
+  // "p<id>": papers shared by that person.
+  const personId = tag?.startsWith('p') ? Number(tag.slice(1)) : NaN;
   const tagId = Number(tag);
   return papers.filter(
     (p) =>
-      (!tag || tag === 'all' || (Number.isInteger(groupId) ? p.added_by_group_id === groupId : p.tags.some((x) => x.id === tagId))) &&
+      (!tag || tag === 'all' || (Number.isInteger(groupId) ? p.added_by_group_id === groupId : Number.isInteger(personId) ? p.added_by === personId : p.tags.some((x) => x.id === tagId))) &&
       (!q || matchesQuery(searchText(p), q)),
   );
 }

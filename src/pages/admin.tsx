@@ -158,6 +158,17 @@ export function AdminPage(props: AdminProps) {
                   <label>{a.name}<input type="text" name="name" value={p.name} maxlength={40} required /></label>
                   <button class="btn secondary press" type="submit">{a.rename}</button>
                 </form>
+                {props.groups.length ? (
+                  <form method="post" action={`/admin/people/${p.id}/group`}>
+                    <label>{a.group}
+                      <select name="group">
+                        <option value="" selected={!p.group_id}>{a.noGroup}</option>
+                        {props.groups.map((g) => <option value={String(g.id)} selected={p.group_id === g.id}>{g.name}</option>)}
+                      </select>
+                    </label>
+                    <button class="btn secondary press" type="submit">{a.setGroup}</button>
+                  </form>
+                ) : null}
                 {props.people.length > 1 ? (
                   <form method="post" action={`/admin/people/${p.id}/merge`}>
                     <label>{a.mergeInto}
@@ -176,6 +187,10 @@ export function AdminPage(props: AdminProps) {
 
         <section class="card" id="groups" aria-labelledby="groups-h">
           <h2 id="groups-h" class="display">{a.sections.groups}</h2>
+          <form method="post" action="/admin/groups/add" class="row">
+            <label>{a.addGroup}<input type="text" name="name" maxlength={60} required /></label>
+            <button class="btn press" type="submit">{a.addGroupButton}</button>
+          </form>
           {props.groups.length === 0 ? <p class="muted">{a.noGroups}</p> : props.groups.map((g) => (
             <div class="item" id={`group-${g.id}`}>
               <h3>{g.name} <span class="muted">· {a.members(g.members)}</span></h3>

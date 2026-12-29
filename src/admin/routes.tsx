@@ -3,7 +3,7 @@ import { deleteCookie, setCookie } from 'hono/cookie';
 import type { AppEnv } from '../env.ts';
 import { t } from '../strings.ts';
 import { allPapers, getPaper, listFeedback, listGroups, listPeople, listTags } from '../db/queries.ts';
-import { cleanName, nameKey } from '../lib/names.ts';
+import { cleanName, fuzzyKey, nameKey } from '../lib/names.ts';
 import { TAG_PALETTE } from '../design/palette.ts';
 import { AdminPage } from '../pages/admin.tsx';
 import { activeInviteToken, rotateInviteToken } from '../auth/invite.ts';
@@ -186,6 +186,27 @@ export function adminRoutes(app: Hono<AppEnv>): void {
   });
 
   // --- Research groups ---------------------------------------------------------------------------
+  app.post('/admin/groups/add', async (c) => {
+    const name = cleanName(text((await c.req.parseBody()).name));
+    if (!name || name.length > GROUP_MAX || !fuzzyKey(name)) return back(c, 'groups', { error: 'nameEmpty' });
+    const same = (await listGroups(c.env.DB)).some((g) => fuzzyKey(g.name) === fuzzyKey(name));
+    if (same) return back(c, 'groups', { error: 'nameTaken' });
+    await c.env.DB.prepare('INSERT INTO research_groups (name, name_key) VALUES (?, ?)').bind(name, nameKey(name)).run();
+    return back(c, 'groups', {});
+  });
+
+  app.post('/admin/people/:id/group', async (c) => {
+    const id = idParam(c);
+    if (!id) return c.text(t.errors.notFound, 404);
+    const raw = text((await c.req.parseBody()).group);
+    const groupId = raw ? Number(raw) : null;
+    if (groupId !== null && !(await c.env.DB.prepare('SELECT id FROM research_groups WHERE id = ?').bind(groupId).first())) {
+      return c.text(t.errors.notFound, 404);
+    }
+    await c.env.DB.prepare('UPDATE people SET group_id = ? WHERE id = ?').bind(groupId, id).run();
+    return back(c, `person-${id}`, {});
+  });
+
   app.post('/admin/groups/:id/rename', async (c) => {
     const id = idParam(c);
     const name = cleanName(text((await c.req.parseBody()).name));

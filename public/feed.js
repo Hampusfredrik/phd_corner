@@ -292,6 +292,7 @@
       var inTag = tag === 'all'
         || (tag === 'later' ? laterOf(c).indexOf(String(mine.id)) !== -1
           : tag.charAt(0) === 'g' ? c.getAttribute('data-group') === tag.slice(1)
+          : tag.charAt(0) === 'p' ? c.getAttribute('data-by') === tag.slice(1)
           : tags.indexOf(tag) !== -1);
       var show = inTag && words.every(function (w) { return text.indexOf(w) !== -1; });
       c.hidden = !show;
@@ -329,7 +330,7 @@
   filters.forEach(function (b) {
     b.addEventListener('click', function () {
       state.tag = b.getAttribute('data-tag');
-      if (state.tag !== 'all' && state.tag !== 'later' && state.tag.charAt(0) !== 'g') countOpen([state.tag]);
+      if (state.tag !== 'all' && state.tag !== 'later' && state.tag.charAt(0) !== 'g' && state.tag.charAt(0) !== 'p') countOpen([state.tag]);
       apply();
     });
   });
